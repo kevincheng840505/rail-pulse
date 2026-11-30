@@ -50,6 +50,7 @@ GitHub Pages 是公開的靜態網站，放在前端的金鑰任何人都看得�
 | `src/air.js` | 機場、航班與 3D 飛機 |
 | `src/extras.js` | 沿線景點清單與字幕、營運快訊跑馬燈 |
 | `src/models.js` | 3D 模型產生器（車廂、飛機、旅客的曲面網格）與共用的 WebGL 繪製程式 |
+| `src/blend.js` | 載入 Blender 做的模型包（`models/*.bin`），依車種塗裝、航空公司塗裝上色；還沒載入完成前先用舊的程式模型 |
 | `src/scene.js` | 車型塗裝、車廂擺放、跟車視角、光線與天氣 |
 | `tools/fetch_tdx.py` | GitHub Actions 定時抓 TDX 資料（金鑰放在 repo Secrets） |
 | `data/rail.json` | 軌道線形（自動產生，勿手改） |
@@ -61,6 +62,22 @@ GitHub Pages 是公開的靜態網站，放在前端的金鑰任何人都看得�
 ```sh
 python3 build.py
 ```
+
+### 3D 模型（Blender）
+
+列車、飛機、旅客、樹、路燈、電車線桿、高架橋墩、空橋、塔台等物件都是用 Blender 的 Python（bpy）腳本產生，放在 `tools/blender/`。
+網站依需要才下載各車種／機型的模型包（`models/tr-<車種>-hi.bin` 近看用、`-lo.bin` 遠看用），格式是 gzip 壓縮的量化網格。
+在網址加上 `?blend=0` 可以切回舊的程式模型做比較。
+
+重新產生模型：
+
+```sh
+pip install bpy                     # Blender 的 Python 模組
+node tools/blender/specs.mjs        # 從 src/ 讀出車型尺寸、塗裝、機型等參數
+python3 tools/blender/build.py      # 全部重做；也可以只做部分，例如 build.py tr-THSR pl-A359 props
+```
+
+`models/glb/` 另外會輸出每個模型的 GLB 檔，可以直接拖進 Blender 或其他 3D 檢視器看（不放進 repo）。
 
 ## 部署（GitHub Pages）
 

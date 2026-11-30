@@ -428,21 +428,26 @@ function airportMeshes() {
       const dirs = site.side === 0 ? [-1, 1] : [-tSide];
       for (const d of dirs) for (let k = 0; k < site.piers * 2; k++) {
         const pa = x0 + (k + 0.5) * tl / (site.piers * 2), from = base + d * td / 2, to = from + d * 38;
-        loftPath(mb, [[pa, from, 1, 0, 0], [pa, to, 1, 0, 0]], [[-1.6, 4.4], [1.6, 4.4], [1.6, 7.2], [1.2, 7.6], [-1.2, 7.6], [-1.6, 7.2]], (i, j) => j === 1 || j === 5 ? glass : roof);
-        tube(mb, [pa, to - d * 4, 0], [pa, to - d * 4, 4.4], 0.45, 0.45, 8, frame, false);
-        ellipsoid(mb, [pa, to - d * 4, 0.35], 1.1, 0.6, 0.35, dark, 8, 3);
-        loftPath(mb, [[pa - 2.4, to, 0, 1, 0], [pa + 2.4, to, 0, 1, 0]], [[-1.2, 4.2], [1.2, 4.2], [1.2, 7.8], [-1.2, 7.8]], () => frame);
+        // Blender 的登機廊橋（旋轉台、三節伸縮方管、升降柱與輪子、接機艙）
+        if (!blendProp(mb, 'jetbridge', pa, from, 0, d > 0 ? 0 : Math.PI, 1, role => role === 'glass' ? glass : role === 'roof' ? roof : role === 'tire' || role === 'rubber' ? dark : frame)) {
+          loftPath(mb, [[pa, from, 1, 0, 0], [pa, to, 1, 0, 0]], [[-1.6, 4.4], [1.6, 4.4], [1.6, 7.2], [1.2, 7.6], [-1.2, 7.6], [-1.6, 7.2]], (i, j) => j === 1 || j === 5 ? glass : roof);
+          tube(mb, [pa, to - d * 4, 0], [pa, to - d * 4, 4.4], 0.45, 0.45, 8, frame, false);
+          ellipsoid(mb, [pa, to - d * 4, 0.35], 1.1, 0.6, 0.35, dark, 8, 3);
+          loftPath(mb, [[pa - 2.4, to, 0, 1, 0], [pa + 2.4, to, 0, 1, 0]], [[-1.2, 4.2], [1.2, 4.2], [1.2, 7.8], [-1.2, 7.8]], () => frame);
+        }
       }
     }
     // 塔台：往上收窄的圓塔身、外擴的玻璃管制室、圓頂與天線
     { const a = site.tower[0] * 1000, h = site.tower[1], r = base + (site.side === 0 ? 300 : site.side * 140), tw = C('tower');
+      // Blender 的塔台（以 40 公尺建模，依各機場高度縮放）
+      if (!blendProp(mb, 'tower', a, r, 0, 0, [1, 1, h / 40], role => role === 'twr' ? tw : role === 'twr2' ? shade(tw, 0.86) : role === 'cab' ? C('cab') : role === 'base' ? mcol('#C9CED3') : role === 'beacon' ? mcol('#FF3B30', 1) : frame)) {
       tube(mb, [a, r, 0], [a, r, h - 11], 6.5, 3.6, 18, tw, false);
       tube(mb, [a, r, h - 11], [a, r, h - 9], 3.6, 8.5, 18, tw, false);
       tube(mb, [a, r, h - 9], [a, r, h - 2.5], 8.5, 9.6, 18, C('cab'), false);
       tube(mb, [a, r, h - 2.5], [a, r, h - 1.6], 10.4, 10.4, 18, tw, true);
       ellipsoid(mb, [a, r, h - 1.6], 8.5, 8.5, 2.2, tw, 14, 4);
       tube(mb, [a, r, h], [a, r, h + 9], 0.35, 0.12, 6, frame, false);
-      tube(mb, [a, r, 0], [a, r, 6], 13, 13, 18, mcol('#C9CED3'), true); }
+      tube(mb, [a, r, 0], [a, r, 6], 13, 13, 18, mcol('#C9CED3'), true); } }
     // 修護棚廠：拱形鐵皮屋頂，正面大門
     { const a = -(site.tower[0] * 1000) - 300 * Math.sign(site.tower[0] || 1), r = base + (site.side === 0 ? -320 : site.side * 120), hg = C('hangar');
       for (const [ha, hl, hw, hh] of [[a, 100, 80, 22], [a + 100, 80, 70, 18]]) {
@@ -541,6 +546,15 @@ const PlaneGL = {
     },
   },
 };
+
+// Blender 模型下載好了：飛機、機場的模型快取丟掉重建
+Blend.onload(name => {
+  const gl = PlaneGL.gl;
+  if (gl) for (const m of PlaneGL.meshes.values()) m.bufs.forEach(b => gl.deleteBuffer(b));
+  PlaneGL.meshes.clear();
+  if (name === 'props' && gl && PlaneGL.sites) { for (const s of PlaneGL.sites) s.mesh.bufs.forEach(b => gl.deleteBuffer(b)); PlaneGL.sites = null; }
+  if (map) map.triggerRepaint();
+});
 
 /* ---------- 圖層 ---------- */
 function ensureLayers() {

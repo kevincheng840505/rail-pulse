@@ -333,6 +333,14 @@ const TrainGL = {
     },
   },
 };
+// Blender 模型下載好了：把用舊模型建的快取丟掉，下一格重建
+Blend.onload(name => {
+  const gl = TrainGL.gl;
+  if (gl) for (const m of TrainGL.meshes.values()) m.bufs.forEach(b => gl.deleteBuffer(b));
+  TrainGL.meshes.clear();
+  if (name === 'props' || name === 'people') try { Facade.reset(); } catch {}
+  if (map) map.triggerRepaint();
+});
 // 4x4 矩陣相乘（雙精度，避免墨卡托座標在單精度下抖動）
 function PlaneGLmul(a, b) { const o = new Float64Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = v; } return o; }
 function initMap() {
@@ -527,7 +535,7 @@ const Facade = (() => {
         if ((mx - gx) * nx + (my - gy) * ny < 0) { nx = -nx; ny = -ny; }
         const fl = 1 + Math.floor(hash(B.key + 'af' + j) * Math.max(1, nF - 1)), z = B.b0 + fl * 3.4 + 0.2;
         const [x, y] = L(mx + nx * 0.0006, my + ny * 0.0006);
-        ellipsoid(mb, [x, y, z + 0.33], 0.45, 0.45, 0.33, acc, 6, 3, 6);
+        if (!blendProp(mb, 'acunit', x, y, z, Math.atan2(ny, nx), 1, role => role === 'acc' ? acc : role === 'grille' ? mcol('#3A3F45') : legs)) ellipsoid(mb, [x, y, z + 0.33], 0.45, 0.45, 0.33, acc, 6, 3, 6);
       }
     }
   }
@@ -695,7 +703,11 @@ const Facade = (() => {
     const ls = map.getSource('lamps'); if (ls) ls.setData({ type: 'FeatureCollection', features: lamps });
     last = { x: cx, y: cy, lit: P.lit, tkey };
   }
-  return { soon(force) { if (!timer) timer = setTimeout(() => build(force), 350); } };
+  return {
+    soon(force) { if (!timer) timer = setTimeout(() => build(force), 350); },
+    // Blender 的街景模型下載好了：車站、城市網格全部重建
+    reset() { last = null; lastPf = ''; lastBase = { key: null, grid: new Map() }; this.soon(true); },
+  };
 })();
 
 /* ---------- 光線與天氣 ---------- */
