@@ -113,6 +113,7 @@ function carSection(a, zb, zt, s, h, zlist) {
 /* 一節車廂的網格。o：front/back 是 'nose'（流線車頭）或 'end'（接下一節的平端），
    lampF/lampB 車燈顏色，lit 夜裡車窗亮著，detail 跟拍的列車才有一格格車窗、車門與轉向架細節 */
 function carMesh(L, key, o) {
+  const bm = blendCar(L, key, o); if (bm) return bm; // Blender 模型（blend.js），還沒下載好才用下面程式產生的
   const mb = MB(), S = NOSE_SHAPE[key] || NOSE_SHAPE.EMU900;
   const w = L.w * EX, h = L.h * EX, a0 = w / 2, len = L.len, xb = -len / 2, xf = len / 2;
   const zb0 = 0.2 * h, zt0 = 1.04 * h;
@@ -292,8 +293,16 @@ function personMesh(phase, walk, sid = 0, vi = 0) {
   const st = PERSON_STYLES[sid] || PERSON_STYLES[0], mb = MB(), k = EX * (st.scale || 1);
   const shirt = mcol(st.tops[vi % st.tops.length]), pants = mcol(st.dress ? st.tops[vi % st.tops.length] : st.bottom), skin = mcol('#D9A988'), hair = mcol(st.hair), shoe = mcol('#1B1D20');
   const accC = mcol(st.accC || '#333'), dark = mcol('#1E2226');
-  const ell = (fwd, lat, rf, rl, b, t, col, p = 2.6) => ellipsoid(mb, [fwd * k, lat * k, (b + t) / 2 * k], rf * k, rl * k, Math.max(0.02, (t - b) / 2) * k, col, 6, 3, p);
-  const box = (fwd, lat, z, hf, hl, hz, col) => ellipsoid(mb, [fwd * k, lat * k, z * k], hf * k, hl * k, hz * k, col, 6, 3, 7);
+  // Blender 做的身體零件（blend.js 載入 people 組）：每個零件放在原本橢球的位置、縮放成同樣大小
+  const PG = Blend.group('people');
+  const bpart = (name, c, r, col) => {
+    const M = PG && PG.models.get('p-' + name); if (!M) return false;
+    const dark = [col[0] * 0.62, col[1] * 0.62, col[2] * 0.62, col[3]];
+    Blend.into(mb, M, c[0], c[1], c[2], 0, r, role => role === 'main' ? col : role === 'dark' ? dark : role === 'sole' ? mcol('#2A2522') : role === 'eye' ? mcol('#1A1A1A') : role === 'white' ? mcol('#F2F2EE') : col);
+    return true;
+  };
+  const ell = (fwd, lat, rf, rl, b, t, col, p = 2.6, name) => { const c = [fwd * k, lat * k, (b + t) / 2 * k], r = [rf * k, rl * k, Math.max(0.02, (t - b) / 2) * k]; if (!(name && bpart(name, c, r, col))) ellipsoid(mb, c, r[0], r[1], r[2], col, 6, 3, p); };
+  const box = (fwd, lat, z, hf, hl, hz, col, name = 'bag') => { const c = [fwd * k, lat * k, z * k], r = [hf * k, hl * k, hz * k]; if (!bpart(name, c, r, col)) ellipsoid(mb, c, r[0], r[1], r[2], col, 6, 3, 7); };
   const stick = (a, b, r, col) => tube(mb, a.map(v => v * k), b.map(v => v * k), r * k, r * k, 5, col, false);
   const slow = st.stoop || st.acc === 'suitcase' ? 0.7 : 1;
   const sw = Math.sin(phase) * walk * slow, vel = Math.cos(phase) * walk;
@@ -301,30 +310,30 @@ function personMesh(phase, walk, sid = 0, vi = 0) {
   const legC = st.skirt || st.dress ? skin : pants;
   for (const [side, f, v] of [[1, sw, vel], [-1, -sw, -vel]]) {
     const foot = f * 0.21, swing = Math.max(0, v), lift = swing * 0.07, lat = side * 0.085;
-    ell(foot + 0.04, lat, 0.12, 0.05, lift, lift + 0.08, shoe, 3);
-    ell(foot * 0.75 - swing * 0.06, lat, 0.055, 0.055, lift + 0.05, 0.49 + lift * 0.6, legC);
-    ell(foot * 0.38, lat * 0.95, 0.07, 0.07, 0.43 + lift * 0.6, 0.88 + bob, legC);
+    ell(foot + 0.04, lat, 0.12, 0.05, lift, lift + 0.08, shoe, 3, 'shoe');
+    ell(foot * 0.75 - swing * 0.06, lat, 0.055, 0.055, lift + 0.05, 0.49 + lift * 0.6, legC, 2.6, 'leg');
+    ell(foot * 0.38, lat * 0.95, 0.07, 0.07, 0.43 + lift * 0.6, 0.88 + bob, legC, 2.6, 'leg');
   }
   // 裙子：從腰往下張開的鐘形；洋裝一路到小腿
-  if (st.skirt) ell(lean * 0.4, 0, 0.17, 0.2, 0.55 + bob, 0.98 + bob, pants, 2.2);
-  else if (st.dress) ell(lean * 0.4, 0, 0.19, 0.22, 0.4 + bob, 1.0 + bob, pants, 2.2);
-  else ell(lean * 0.5, 0, 0.11, 0.165, 0.8 + bob, 0.98 + bob, pants);
-  ell(lean, 0, 0.12, 0.18, 0.93 + bob, 1.3 + bob, shirt, 3);
-  ell(lean * 1.2, 0, 0.1, 0.205, 1.2 + bob, 1.36 + bob, shirt, 3);
+  if (st.skirt) ell(lean * 0.4, 0, 0.17, 0.2, 0.55 + bob, 0.98 + bob, pants, 2.2, 'skirt');
+  else if (st.dress) ell(lean * 0.4, 0, 0.19, 0.22, 0.4 + bob, 1.0 + bob, pants, 2.2, 'skirt');
+  else ell(lean * 0.5, 0, 0.11, 0.165, 0.8 + bob, 0.98 + bob, pants, 2.6, 'pelvis');
+  ell(lean, 0, 0.12, 0.18, 0.93 + bob, 1.3 + bob, shirt, 3, 'torso');
+  ell(lean * 1.2, 0, 0.1, 0.205, 1.2 + bob, 1.36 + bob, shirt, 3, 'shoulder');
   if (st.tie) ell(lean * 1.1 + 0.115, 0, 0.012, 0.025, 1.02 + bob, 1.32 + bob, mcol(st.tie));
   // 手臂：站著滑手機的人，右手前臂抬到胸前，手上一支手機
   const phoneUp = !walk && st.phone;
   for (const [side, a] of [[1, -sw], [-1, sw]]) {
     const lat = side * 0.235;
-    ell(lean * 1.2 + a * 0.06, lat, 0.05, 0.05, 1.0 + bob, 1.34 + bob, shirt);
+    ell(lean * 1.2 + a * 0.06, lat, 0.05, 0.05, 1.0 + bob, 1.34 + bob, shirt, 2.6, 'arm');
     if (phoneUp && side > 0) { stick([lean + 0.02, lat * 0.9, 1.02], [lean + 0.24, lat * 0.45, 1.16], 0.04, skin); box(lean + 0.27, lat * 0.4, 1.19, 0.008, 0.04, 0.07, dark); }
-    else ell(lean + a * 0.17, lat * 0.97, 0.042, 0.042, 0.73 + bob, 1.03 + bob, skin);
+    else ell(lean + a * 0.17, lat * 0.97, 0.042, 0.042, 0.73 + bob, 1.03 + bob, skin, 2.6, 'forearm');
   }
-  ell(lean * 1.3, 0, 0.045, 0.045, 1.32 + bob, 1.45 + bob, skin);
+  ell(lean * 1.3, 0, 0.045, 0.045, 1.32 + bob, 1.45 + bob, skin, 2.6, 'neck');
   const hx = lean * 1.4 + (phoneUp ? 0.03 : 0), hz = (phoneUp ? -0.03 : 0);
-  ellipsoid(mb, [(hx + 0.01) * k, 0, (1.55 + bob + hz) * k], 0.105 * k, 0.095 * k, 0.125 * k, skin, 9, 6);
-  ellipsoid(mb, [(hx - 0.01) * k, 0, (1.6 + bob + hz) * k], 0.11 * k, 0.1 * k, 0.1 * k, hair, 9, 4);
-  if (st.long) ell(hx - 0.07, 0, 0.06, 0.1, 1.3 + bob, 1.62 + bob, hair);
+  if (!bpart('head', [(hx + 0.01) * k, 0, (1.55 + bob + hz) * k], [0.105 * k, 0.095 * k, 0.125 * k], skin)) ellipsoid(mb, [(hx + 0.01) * k, 0, (1.55 + bob + hz) * k], 0.105 * k, 0.095 * k, 0.125 * k, skin, 9, 6);
+  if (!bpart('hair', [(hx - 0.01) * k, 0, (1.56 + bob + hz) * k], [0.112 * k, 0.102 * k, 0.13 * k], hair)) ellipsoid(mb, [(hx - 0.01) * k, 0, (1.6 + bob + hz) * k], 0.11 * k, 0.1 * k, 0.1 * k, hair, 9, 4);
+  if (st.long) ell(hx - 0.07, 0, 0.06, 0.1, 1.3 + bob, 1.62 + bob, hair, 2.6, 'hairlong');
   // 配件
   const handF = lean + sw * -0.17, handL = 0.24, handZ = 0.72 + bob; // 右手（側向 +）大概的位置
   switch (st.acc) {
@@ -332,13 +341,13 @@ function personMesh(phase, walk, sid = 0, vi = 0) {
     case 'handbag': box(lean - 0.02, -0.27, 0.98 + bob, 0.13, 0.05, 0.1, accC); stick([lean, -0.24, 1.08 + bob], [lean, -0.2, 1.36 + bob], 0.012, accC); break;
     case 'backpack': box(lean - 0.19, 0, 1.13 + bob, 0.08, 0.15, 0.17, accC); break;
     case 'bigpack': box(lean - 0.24, 0, 1.2 + bob, 0.13, 0.17, 0.34, accC); box(lean - 0.24, 0, 1.58 + bob, 0.1, 0.13, 0.06, mcol('#C9B48A')); break;
-    case 'cap': ellipsoid(mb, [(hx - 0.005) * k, 0, (1.66 + bob) * k], 0.115 * k, 0.105 * k, 0.07 * k, accC, 9, 4); box(hx + 0.12, 0, 1.64 + bob, 0.07, 0.08, 0.012, accC); break;
+    case 'cap': if (!bpart('cap', [(hx + 0.01) * k, 0, (1.66 + bob) * k], [0.118 * k, 0.108 * k, 0.075 * k], accC)) { ellipsoid(mb, [(hx - 0.005) * k, 0, (1.66 + bob) * k], 0.115 * k, 0.105 * k, 0.07 * k, accC, 9, 4); box(hx + 0.12, 0, 1.64 + bob, 0.07, 0.08, 0.012, accC); } break;
     case 'cane': stick([handF + 0.05, handL, handZ + 0.02], [handF + 0.16, handL + 0.02, 0], 0.016, accC); break;
     case 'umbrella': stick([handF + 0.02, handL, handZ + 0.05], [handF + 0.08, handL + 0.02, 0.05], 0.022, accC); break;
     case 'suitcase': {
       // 行李箱拉在身後，拉桿接到右手
       const sx = lean - 0.42, sl = handL + 0.05;
-      box(sx, sl, 0.34, 0.1, 0.17, 0.27, accC);
+      box(sx, sl, 0.34, 0.1, 0.17, 0.27, accC, 'suitcase');
       stick([sx + 0.06, sl, 0.6], [handF, handL, handZ], 0.012, mcol('#9AA1A8'));
       for (const d of [-0.12, 0.12]) ellipsoid(mb, [(sx - 0.04) * k, (sl + d) * k, 0.03 * k], 0.03 * k, 0.015 * k, 0.03 * k, dark, 6, 3);
       break;
@@ -385,6 +394,7 @@ function finPaint(Lv, u, v, asp) {
   return c;
 }
 function planeMesh(type, airline, gearDown, lo = false) {
+  const bp = blendPlane(type, airline, gearDown, lo); if (bp) return bp; // Blender 模型（blend.js）
   const T = AC_TYPES[type], Lv = AIR_LIVERY[airline] || {}, mb = MB();
   const body = mcol(Lv.body || '#EEF1F4'), belly = mcol(Lv.belly || Lv.body || '#E2E6EA'), tail = mcol(Lv.tail || TAIL_OLD[airline] || '#8C9AA6');
   const crown = Lv.crown ? mcol(Lv.crown) : null, cheat = (Lv.cheat || []).map(([z, w, c]) => [z, w, mcol(c)]);
@@ -544,7 +554,17 @@ const GL3D = {
     this.progs.set(gl, p); return p;
   },
   upload(gl, d) {
-    return { n: d.n, bufs: [d.P, d.N, d.C].map(arr => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); return b; }) };
+    const m = { n: d.n, bufs: [d.P, d.N, d.C].map(arr => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); return b; }) };
+    // Blender 模型是有索引的網格（共用頂點）；WebGL1 沒有 32 位元索引時展開成一般的三角形
+    if (d.I) {
+      let I = d.I;
+      if (I instanceof Uint32Array && !(typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) && !gl.getExtension('OES_element_index_uint')) {
+        I = new Uint16Array(0); m.n = 0;
+      }
+      const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
+      m.ib = ib; m.it = I instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT; m.bufs.push(ib);
+    }
+    return m;
   },
   // 地圖目前的光線：方向（墨卡托座標，z 朝上）、顏色、強度
   light() {
@@ -574,10 +594,12 @@ const GL3D = {
     gl.uniformMatrix4fv(p.pm, false, new Float32Array(PM));
     gl.uniformMatrix3fv(p.r, false, new Float32Array([m[0] / sx, m[1] / sx, m[2] / sx, m[4] / sy, m[5] / sy, m[6] / sy, m[8] / sz, m[9] / sz, m[10] / sz]));
     if (p.bound !== mesh) {
-      mesh.bufs.forEach((b, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(p.attrs[i]); gl.vertexAttribPointer(p.attrs[i], i === 2 ? 4 : 3, gl.FLOAT, false, 0, 0); });
+      for (let i = 0; i < 3; i++) { gl.bindBuffer(gl.ARRAY_BUFFER, mesh.bufs[i]); gl.enableVertexAttribArray(p.attrs[i]); gl.vertexAttribPointer(p.attrs[i], i === 2 ? 4 : 3, gl.FLOAT, false, 0, 0); }
+      if (mesh.ib) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
       p.bound = mesh;
     }
-    gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
+    if (mesh.ib) gl.drawElements(gl.TRIANGLES, mesh.n, mesh.it, 0);
+    else gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
   },
   // 模型矩陣：ll 經緯度、alt 高度（公尺）、brg 方位角（弧度，0 = 北，順時針）、pitch 抬頭角（弧度）、sx 沿 x 縮放
   model(ll, alt, brg, pitch = 0, sx = 1) {
@@ -667,18 +689,22 @@ function buildingMesh(mb, pts, h, b0, o) {
 }
 // 樹：樹幹＋兩三團樹冠
 function treeMesh(mb, x, y, h, r, leaf, trunk, seed) {
+  const kind = seed < 0.35 ? 'treeR3' : seed < 0.68 ? 'tree1' : 'tree2', leaf2 = shade(leaf, 0.8);
+  if (blendProp(mb, kind, x, y, 0, seed * 40, [r, r, h], role => role === 'trunk' ? trunk : role === 'leaf2' ? leaf2 : leaf)) return;
   tube(mb, [x, y, 0], [x, y, h * 0.55], 0.2, 0.14, 6, trunk, false);
   ellipsoid(mb, [x, y, h * 0.68], r, r, h * 0.3, leaf, 8, 5, 2.2);
   ellipsoid(mb, [x + r * 0.35 * Math.cos(seed * 9), y + r * 0.35 * Math.sin(seed * 9), h * 0.88], r * 0.62, r * 0.62, h * 0.2, leaf, 7, 4, 2.2);
 }
 // 路燈：燈桿彎出一支燈臂，燈頭夜裡發光
 function lampMesh(mb, x, y, ax, ay, lit, pole) {
+  if (blendProp(mb, 'lamp', x, y, 0, Math.atan2(ay, ax), 1, role => role === 'bulb' ? (lit ? mcol('#FFE3A0', 1) : shade(pole, 1.25)) : pole)) return;
   tube(mb, [x, y, 0], [x, y, 7], 0.11, 0.08, 7, pole, false);
   tube(mb, [x, y, 7], [x + ax * 1.4, y + ay * 1.4, 7.25], 0.06, 0.06, 6, pole, false);
   ellipsoid(mb, [x + ax * 1.6, y + ay * 1.6, 7.15], 0.4, 0.4, 0.13, lit ? mcol('#FFE3A0', 1) : pole, 8, 3);
 }
 // 頂樓水塔：架子＋不鏽鋼圓桶
 function tankMesh(mb, x, y, z, steel, legs) {
+  if (blendProp(mb, 'tank', x, y, z, (x * 7 + y * 3) % 6.283, 1, role => role === 'steel' ? steel : legs)) return;
   for (const [dx, dy] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) tube(mb, [x + dx, y + dy, z], [x + dx, y + dy, z + 1.05], 0.05, 0.05, 5, legs, false);
   tube(mb, [x, y, z + 1.0], [x, y, z + 2.9], 1.0, 1.0, 14, steel);
 }

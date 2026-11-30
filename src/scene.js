@@ -296,7 +296,14 @@ function viaductFeatures(trip, k0, k1, P, mb, seen, O) {
     seen.add(key);
     if (!run.length && prev && prevSeen) run.push(prev); // 從已經有的橋面接出來
     run.push(pt); prev = pt; prevSeen = false;
-    if (e > 2.5 && i % 6 === 0) { tube(mb, [pt[0], pt[1], 0], [pt[0], pt[1], e - 2.1], 0.95, 0.85, 12, pier, false); ellipsoid(mb, [pt[0], pt[1], e - 2.15], 1.4, half * 0.5, 0.25, pier, 10, 3, 4); }
+    if (e > 2.5 && i % 6 === 0) {
+      // 橋墩：Blender 的圓角方柱＋帽梁（長邊橫跨軌道）；還沒載入就用圓柱
+      const pc = () => pier;
+      if (e > 3.4 && Blend.get('props', 'pier')) {
+        blendProp(mb, 'pier', pt[0], pt[1], 0, Math.atan2(pt[3], pt[2]), [1.05, 1.1, e - 3.2], pc);
+        blendProp(mb, 'piercap', pt[0], pt[1], e - 2.75, Math.atan2(-pt[2], pt[3]), [1.5, half * 0.62, 1], role => role === 'legs' ? mcol('#3A3F45') : pier);
+      } else { tube(mb, [pt[0], pt[1], 0], [pt[0], pt[1], e - 2.1], 0.95, 0.85, 12, pier, false); ellipsoid(mb, [pt[0], pt[1], e - 2.15], 1.4, half * 0.5, 0.25, pier, 10, 3, 4); }
+    }
   }
   flush();
 }
@@ -355,10 +362,13 @@ function trackFeatures(trip, k0, k1, P, mb, seen, O, near) {
       }
       // 電車線桿：每 50 公尺一支，立在股道外側，懸臂伸到軌道正上方
       if (elec && d < near * 2.5 && i % 10 === 0) {
-        const mx = x + f.nx * sd * (g + 2.6), my = y + f.ny * sd * (g + 2.6);
-        tube(mb, [mx, my, e], [mx, my, e + 7.4], 0.17, 0.12, 8, mastC, false);
-        tube(mb, [mx, my, e + 6.9], [x, y, e + 6.6], 0.05, 0.05, 5, mastC, false);
-        tube(mb, [mx, my, e + 5.9], [x, y, e + 5.75], 0.04, 0.04, 5, mastC, false);
+        const mx = x + f.nx * sd * (g + 2.6), my = y + f.ny * sd * (g + 2.6), ux = x - mx, uy = y - my, dl = Math.hypot(ux, uy) || 1;
+        // Blender 的電車線桿（H 型鋼、懸臂、礙子），懸臂伸到軌道正上方
+        if (!blendProp(mb, 'mast', mx, my, e, Math.atan2(-ux, uy), [1, dl / 3, 1], role => role === 'ins' ? mcol('#B8643A') : role === 'concrete' ? mcol(mixHex('#A9A69E', P.land, 0.25)) : mastC)) {
+          tube(mb, [mx, my, e], [mx, my, e + 7.4], 0.17, 0.12, 8, mastC, false);
+          tube(mb, [mx, my, e + 6.9], [x, y, e + 6.6], 0.05, 0.05, 5, mastC, false);
+          tube(mb, [mx, my, e + 5.9], [x, y, e + 5.75], 0.04, 0.04, 5, mastC, false);
+        }
       }
       n++;
     }
@@ -419,7 +429,10 @@ function stationFeatures(node, trip, idx, P, mb, seen, O) {
     const sec = [[I, bz], [I, H - 0.12], [I + m(0.06), H], [I + m(0.3), H], [I + m(0.6), H], [U - m(0.08), H], [U, H - 0.1], [U, bz]];
     loftPath(mb, path(ka, kb, e), sec, (i, j, c) => c ? side : j === 2 ? mcol('#E6E3DC') : j === 3 ? yellow : j === 4 ? concrete : side);
     // 高架的月台底下有一排圓柱
-    if (e > 1) for (let k = ka + 0.004; k < kb; k += 0.012) { const [x, y] = pt(k, (G.inner + G.outer) / 2, s); tube(mb, [x, y, 0], [x, y, e - 0.6], 0.4, 0.4, 10, mcol(mixHex('#9AA0A4', P.land, 0.3)), false); }
+    if (e > 1) for (let k = ka + 0.004; k < kb; k += 0.012) {
+      const [x, y] = pt(k, (G.inner + G.outer) / 2, s), pc = mcol(mixHex('#9AA0A4', P.land, 0.3)), f = railFrame(trip, k);
+      if (!blendProp(mb, 'pier', x, y, 0, Math.atan2(f.ny, f.nx), [0.5, 0.55, e - 0.6], () => pc)) tube(mb, [x, y, 0], [x, y, e - 0.6], 0.4, 0.4, 10, pc, false);
+    }
     // 樓梯口：月台上的深色開口，三面欄杆
     for (const k of G.stairs) {
       loftPath(mb, path(k - 0.0035, k + 0.0035, e, 0.0035), [[U - m(2.2), H + 0.005], [U - m(0.3), H + 0.005], [U - m(0.3), H + 0.03], [U - m(2.2), H + 0.03]], () => dark);
@@ -437,7 +450,10 @@ function stationFeatures(node, trip, idx, P, mb, seen, O) {
       for (let i = 0; i <= N; i++) { const t = i / N; arc.push([ci + (co - ci) * t, H + 3.45 + 0.35 * Math.sin(Math.PI * t)]); }
       for (let i = N; i >= 0; i--) { const t = i / N; arc.push([ci + (co - ci) * t, H + 3.2 + 0.35 * Math.sin(Math.PI * t)]); }
       loftPath(mb, path(ca, cb, e), arc, (i, j) => j === N * 2 || j === 0 ? accent : roof);
-      for (let k = ca; k <= cb; k += 0.016) { const [x, y] = pt(k, G.outer - 0.0012, s); tube(mb, [x, y, e + H], [x, y, e + H + 3.5], 0.16, 0.14, 8, metal, false); }
+      for (let k = ca; k <= cb; k += 0.016) {
+        const [x, y] = pt(k, G.outer - 0.0012, s), f = railFrame(trip, k);
+        if (!blendProp(mb, 'column', x, y, e + H, Math.atan2(-f.nx, f.ny) + Math.PI / 2, 1, role => role === 'concrete' ? concrete : metal)) tube(mb, [x, y, e + H], [x, y, e + H + 3.5], 0.16, 0.14, 8, metal, false);
+      }
     }
     // 站名牌：沿軌道方向的一塊線色看板，立在一根柱子上
     for (const u of [0.2, 0.8]) {

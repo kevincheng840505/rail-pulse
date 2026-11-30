@@ -1,0 +1,406 @@
+{
+ "people": {
+  "models": [
+   "p-shoe",
+   "p-leg",
+   "p-pelvis",
+   "p-skirt",
+   "p-torso",
+   "p-shoulder",
+   "p-arm",
+   "p-forearm",
+   "p-neck",
+   "p-head",
+   "p-hair",
+   "p-hairlong",
+   "p-cap",
+   "p-bag",
+   "p-suitcase"
+  ],
+  "tris": 2370,
+  "bytes": 18786
+ },
+ "pl-A321-hi": {
+  "models": [
+   "A321-hi",
+   "A321-gear-hi"
+  ],
+  "tris": 48686,
+  "bytes": 340345
+ },
+ "pl-A321-lo": {
+  "models": [
+   "A321-lo",
+   "A321-gear-lo"
+  ],
+  "tris": 4854,
+  "bytes": 38080
+ },
+ "pl-A333-hi": {
+  "models": [
+   "A333-hi",
+   "A333-gear-hi"
+  ],
+  "tris": 61226,
+  "bytes": 414405
+ },
+ "pl-A333-lo": {
+  "models": [
+   "A333-lo",
+   "A333-gear-lo"
+  ],
+  "tris": 5710,
+  "bytes": 42971
+ },
+ "pl-A359-hi": {
+  "models": [
+   "A359-hi",
+   "A359-gear-hi"
+  ],
+  "tris": 62786,
+  "bytes": 421268
+ },
+ "pl-A359-lo": {
+  "models": [
+   "A359-lo",
+   "A359-gear-lo"
+  ],
+  "tris": 5782,
+  "bytes": 43342
+ },
+ "pl-AT76-hi": {
+  "models": [
+   "AT76-hi",
+   "AT76-gear-hi"
+  ],
+  "tris": 34958,
+  "bytes": 244388
+ },
+ "pl-AT76-lo": {
+  "models": [
+   "AT76-lo",
+   "AT76-gear-lo"
+  ],
+  "tris": 4210,
+  "bytes": 33449
+ },
+ "pl-B738-hi": {
+  "models": [
+   "B738-hi",
+   "B738-gear-hi"
+  ],
+  "tris": 45710,
+  "bytes": 321630
+ },
+ "pl-B738-lo": {
+  "models": [
+   "B738-lo",
+   "B738-gear-lo"
+  ],
+  "tris": 4782,
+  "bytes": 37591
+ },
+ "pl-B77W-hi": {
+  "models": [
+   "B77W-hi",
+   "B77W-gear-hi"
+  ],
+  "tris": 67554,
+  "bytes": 448617
+ },
+ "pl-B77W-lo": {
+  "models": [
+   "B77W-lo",
+   "B77W-gear-lo"
+  ],
+  "tris": 6238,
+  "bytes": 45760
+ },
+ "pl-B789-hi": {
+  "models": [
+   "B789-hi",
+   "B789-gear-hi"
+  ],
+  "tris": 59770,
+  "bytes": 402088
+ },
+ "pl-B789-lo": {
+  "models": [
+   "B789-lo",
+   "B789-gear-lo"
+  ],
+  "tris": 5550,
+  "bytes": 41931
+ },
+ "props": {
+  "models": [
+   "tree1",
+   "tree2",
+   "treeR3",
+   "lamp",
+   "tank",
+   "acunit",
+   "mast",
+   "pier",
+   "piercap",
+   "column",
+   "tower",
+   "jetbridge"
+  ],
+  "tris": 3442,
+  "bytes": 30647
+ },
+ "tr-CHUKUANG-hi": {
+  "models": [
+   "CHUKUANG-cab-hi",
+   "CHUKUANG-mid-hi"
+  ],
+  "tris": 31582,
+  "bytes": 216182
+ },
+ "tr-CHUKUANG-lo": {
+  "models": [
+   "CHUKUANG-cab-lo",
+   "CHUKUANG-mid-lo"
+  ],
+  "tris": 2552,
+  "bytes": 17328
+ },
+ "tr-E1000-hi": {
+  "models": [
+   "E1000-cab-hi",
+   "E1000-mid-hi"
+  ],
+  "tris": 30876,
+  "bytes": 211310
+ },
+ "tr-E1000-lo": {
+  "models": [
+   "E1000-cab-lo",
+   "E1000-mid-lo"
+  ],
+  "tris": 2458,
+  "bytes": 16908
+ },
+ "tr-EMU3000-hi": {
+  "models": [
+   "EMU3000-cab-hi",
+   "EMU3000-mid-hi",
+   "EMU3000-mid-p-hi"
+  ],
+  "tris": 49142,
+  "bytes": 332339
+ },
+ "tr-EMU3000-lo": {
+  "models": [
+   "EMU3000-cab-lo",
+   "EMU3000-mid-lo"
+  ],
+  "tris": 2624,
+  "bytes": 18255
+ },
+ "tr-EMU900-hi": {
+  "models": [
+   "EMU900-cab-hi",
+   "EMU900-mid-hi",
+   "EMU900-mid-p-hi"
+  ],
+  "tris": 53584,
+  "bytes": 361511
+ },
+ "tr-EMU900-lo": {
+  "models": [
+   "EMU900-cab-lo",
+   "EMU900-mid-lo"
+  ],
+  "tris": 2540,
+  "bytes": 15208
+ },
+ "tr-KRTC-hi": {
+  "models": [
+   "KRTC-cab-hi",
+   "KRTC-mid-hi"
+  ],
+  "tris": 41738,
+  "bytes": 275904
+ },
+ "tr-KRTC-lo": {
+  "models": [
+   "KRTC-cab-lo",
+   "KRTC-mid-lo"
+  ],
+  "tris": 2574,
+  "bytes": 18282
+ },
+ "tr-LRT-hi": {
+  "models": [
+   "LRT-cab-hi",
+   "LRT-mid-hi",
+   "LRT-tail-hi"
+  ],
+  "tris": 27608,
+  "bytes": 197924
+ },
+ "tr-LRT-lo": {
+  "models": [
+   "LRT-cab-lo",
+   "LRT-mid-lo",
+   "LRT-tail-lo"
+  ],
+  "tris": 3376,
+  "bytes": 20711
+ },
+ "tr-TEMU1000-hi": {
+  "models": [
+   "TEMU1000-cab-hi",
+   "TEMU1000-mid-hi",
+   "TEMU1000-mid-p-hi",
+   "TEMU1000-tail-hi"
+  ],
+  "tris": 63304,
+  "bytes": 430786
+ },
+ "tr-TEMU1000-lo": {
+  "models": [
+   "TEMU1000-cab-lo",
+   "TEMU1000-mid-lo",
+   "TEMU1000-tail-lo"
+  ],
+  "tris": 3984,
+  "bytes": 24788
+ },
+ "tr-TEMU2000-hi": {
+  "models": [
+   "TEMU2000-cab-hi",
+   "TEMU2000-mid-hi",
+   "TEMU2000-mid-p-hi",
+   "TEMU2000-tail-hi"
+  ],
+  "tris": 63856,
+  "bytes": 432795
+ },
+ "tr-TEMU2000-lo": {
+  "models": [
+   "TEMU2000-cab-lo",
+   "TEMU2000-mid-lo",
+   "TEMU2000-tail-lo"
+  ],
+  "tris": 3940,
+  "bytes": 26384
+ },
+ "tr-THSR-hi": {
+  "models": [
+   "THSR-cab-hi",
+   "THSR-mid-hi",
+   "THSR-mid-p-hi",
+   "THSR-tail-hi"
+  ],
+  "tris": 62408,
+  "bytes": 413679
+ },
+ "tr-THSR-lo": {
+  "models": [
+   "THSR-cab-lo",
+   "THSR-mid-lo",
+   "THSR-tail-lo"
+  ],
+  "tris": 3888,
+  "bytes": 25540
+ },
+ "tr-TMRT-hi": {
+  "models": [
+   "TMRT-cab-hi",
+   "TMRT-mid-hi"
+  ],
+  "tris": 40524,
+  "bytes": 269793
+ },
+ "tr-TMRT-lo": {
+  "models": [
+   "TMRT-cab-lo",
+   "TMRT-mid-lo"
+  ],
+  "tris": 2540,
+  "bytes": 17047
+ },
+ "tr-TRTC-hi": {
+  "models": [
+   "TRTC-cab-hi",
+   "TRTC-mid-hi"
+  ],
+  "tris": 41746,
+  "bytes": 276336
+ },
+ "tr-TRTC-lo": {
+  "models": [
+   "TRTC-cab-lo",
+   "TRTC-mid-lo"
+  ],
+  "tris": 2574,
+  "bytes": 14770
+ },
+ "tr-TRTC_BR-hi": {
+  "models": [
+   "TRTC_BR-cab-hi",
+   "TRTC_BR-mid-hi"
+  ],
+  "tris": 31172,
+  "bytes": 213739
+ },
+ "tr-TRTC_BR-lo": {
+  "models": [
+   "TRTC_BR-cab-lo",
+   "TRTC_BR-mid-lo"
+  ],
+  "tris": 2520,
+  "bytes": 15113
+ },
+ "tr-TRTC_Y-hi": {
+  "models": [
+   "TRTC_Y-cab-hi",
+   "TRTC_Y-mid-hi"
+  ],
+  "tris": 35160,
+  "bytes": 235198
+ },
+ "tr-TRTC_Y-lo": {
+  "models": [
+   "TRTC_Y-cab-lo",
+   "TRTC_Y-mid-lo"
+  ],
+  "tris": 2524,
+  "bytes": 14819
+ },
+ "tr-TYMC-hi": {
+  "models": [
+   "TYMC-cab-hi",
+   "TYMC-mid-hi"
+  ],
+  "tris": 36410,
+  "bytes": 244805
+ },
+ "tr-TYMC-lo": {
+  "models": [
+   "TYMC-cab-lo",
+   "TYMC-mid-lo"
+  ],
+  "tris": 2540,
+  "bytes": 17004
+ },
+ "tr-TYMC_X-hi": {
+  "models": [
+   "TYMC_X-cab-hi",
+   "TYMC_X-mid-hi"
+  ],
+  "tris": 34562,
+  "bytes": 233457
+ },
+ "tr-TYMC_X-lo": {
+  "models": [
+   "TYMC_X-cab-lo",
+   "TYMC_X-mid-lo"
+  ],
+  "tris": 2540,
+  "bytes": 17007
+ }
+}
