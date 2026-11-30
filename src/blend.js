@@ -103,7 +103,8 @@ function blendCar(L, key, o) {
   const det = !!o.detail, grp = 'tr-' + key + (det ? '-hi' : '-lo');
   const tail = o.back === 'nose' && o.front !== 'nose', cab = o.front === 'nose' || tail;
   const name = key + (cab ? '-cab' : '-mid') + (!cab && o.panto && det ? '-p' : '') + (det ? '-hi' : '-lo');
-  const M = Blend.get(grp, name);
+  // 單門車型的車尾駕駛車另有模型（門在另一端），沒有就用車頭版翻轉
+  const M = (tail && Blend.get(grp, key + '-tail' + (det ? '-hi' : '-lo'))) || Blend.get(grp, name);
   if (!M) return null;
   const lamp = tail ? o.lampB : o.lampF;
   const body = L.body, door = mixHex(L.body, '#2A3038', 0.16);

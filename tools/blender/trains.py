@@ -60,7 +60,7 @@ def section(a, zb, zt, s, h, zlist, nb=4, nt=6, nroof=4):
 
 
 class Car:
-    def __init__(self, key, L, NS, doors, kind, det, panto=False):
+    def __init__(self, key, L, NS, doors, kind, det, panto=False, tail=False):
         """kind: 'cab'（+x 是車頭）或 'mid'"""
         self.key, self.L, self.NS, self.det, self.kind, self.panto = key, L, NS, det, kind, panto
         self.X = EXTRA.get(key, {})
@@ -78,7 +78,8 @@ class Car:
         self.front = 'nose' if kind == 'cab' else 'end'
         self.back = 'end'
         self.gauge = (0.72 if key == 'THSR' or key.startswith(('TRTC', 'TYMC', 'TMRT', 'KRTC', 'LRT')) else 0.54) * self.EX
-        self.m = Model(key + ('-cab' if kind == 'cab' else '-mid') + ('-p' if panto else '') + ('-hi' if det else '-lo'))
+        self.tail = tail  # 車尾的駕駛車：模型仍是車頭朝 +x，網站會翻轉；只有單門車型需要另做（門的位置跟車頭車不對稱）
+        self.m = Model(key + ('-tail' if tail else '-cab' if kind == 'cab' else '-mid') + ('-p' if panto else '') + ('-hi' if det else '-lo'))
         self.m.sharp = 30
 
     # ---------- 車身 ----------
@@ -88,7 +89,7 @@ class Car:
         self.bodyB = self.xb
         span = self.bodyF - self.bodyB
         n = self.nDoor
-        self.doors = [self.bodyB + span * (0.9 if n == 1 else ((0.85 if j else 0.15) if n == 2 else (j + 0.5) / n)) for j in range(n)]
+        self.doors = [self.bodyB + span * ((0.1 if self.tail else 0.9) if n == 1 else ((0.85 if j else 0.15) if n == 2 else (j + 0.5) / n)) for j in range(n)]
         self.panes = []
         if self.X.get('power') and self.kind == 'cab' or self.X.get('loco') and self.kind == 'cab':
             self.doors = []
@@ -504,9 +505,11 @@ def build_train(key, specs, pack_hi, pack_lo, report):
     D = specs['DOORS']
     has_p = key in specs['PANTO'] and key not in ('E1000',)
     variants = [('cab', False), ('mid', False)] + ([('mid', True)] if has_p else [])
+    tail = D.get(key, 2) == 1  # 單門車型：車尾駕駛車的門在另一端，另外做一個翻轉用的模型
     for kind, p in variants:
-        mdl = Car(key, L, NS, D, kind, True, p).build()
-        pack_hi.add(mdl)
+        pack_hi.add(Car(key, L, NS, D, kind, True, p).build())
     for kind in ('cab', 'mid'):
-        mdl = Car(key, L, NS, D, kind, False).build()
-        pack_lo.add(mdl)
+        pack_lo.add(Car(key, L, NS, D, kind, False).build())
+    if tail:
+        pack_hi.add(Car(key, L, NS, D, 'cab', True, tail=True).build())
+        pack_lo.add(Car(key, L, NS, D, 'cab', False, tail=True).build())

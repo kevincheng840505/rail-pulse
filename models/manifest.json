@@ -235,69 +235,77 @@
  "tr-LRT-hi": {
   "models": [
    "LRT-cab-hi",
-   "LRT-mid-hi"
+   "LRT-mid-hi",
+   "LRT-tail-hi"
   ],
-  "tris": 17384,
-  "bytes": 123773
+  "tris": 27608,
+  "bytes": 197924
  },
  "tr-LRT-lo": {
   "models": [
    "LRT-cab-lo",
-   "LRT-mid-lo"
+   "LRT-mid-lo",
+   "LRT-tail-lo"
   ],
-  "tris": 2136,
-  "bytes": 13694
+  "tris": 3376,
+  "bytes": 20711
  },
  "tr-TEMU1000-hi": {
   "models": [
    "TEMU1000-cab-hi",
    "TEMU1000-mid-hi",
-   "TEMU1000-mid-p-hi"
+   "TEMU1000-mid-p-hi",
+   "TEMU1000-tail-hi"
   ],
-  "tris": 46866,
-  "bytes": 316295
+  "tris": 63304,
+  "bytes": 430786
  },
  "tr-TEMU1000-lo": {
   "models": [
    "TEMU1000-cab-lo",
-   "TEMU1000-mid-lo"
+   "TEMU1000-mid-lo",
+   "TEMU1000-tail-lo"
   ],
-  "tris": 2588,
-  "bytes": 16941
+  "tris": 3984,
+  "bytes": 24788
  },
  "tr-TEMU2000-hi": {
   "models": [
    "TEMU2000-cab-hi",
    "TEMU2000-mid-hi",
-   "TEMU2000-mid-p-hi"
+   "TEMU2000-mid-p-hi",
+   "TEMU2000-tail-hi"
   ],
-  "tris": 47314,
-  "bytes": 318759
+  "tris": 63856,
+  "bytes": 432795
  },
  "tr-TEMU2000-lo": {
   "models": [
    "TEMU2000-cab-lo",
-   "TEMU2000-mid-lo"
+   "TEMU2000-mid-lo",
+   "TEMU2000-tail-lo"
   ],
-  "tris": 2566,
-  "bytes": 17664
+  "tris": 3940,
+  "bytes": 26384
  },
  "tr-THSR-hi": {
   "models": [
    "THSR-cab-hi",
    "THSR-mid-hi",
-   "THSR-mid-p-hi"
+   "THSR-mid-p-hi",
+   "THSR-tail-hi"
   ],
-  "tris": 46858,
-  "bytes": 309578
+  "tris": 62408,
+  "bytes": 413679
  },
  "tr-THSR-lo": {
   "models": [
    "THSR-cab-lo",
-   "THSR-mid-lo"
+   "THSR-mid-lo",
+   "THSR-tail-lo"
   ],
-  "tris": 2534,
-  "bytes": 17189
+  "tris": 3888,
+  "bytes": 25540
  },
  "tr-TMRT-hi": {
   "models": [
