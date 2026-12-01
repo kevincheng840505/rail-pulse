@@ -36,10 +36,11 @@
   "models": [
    "lm-hln",
    "lm-ttt",
-   "lm-tochl"
+   "lm-tochl",
+   "lm-nfa"
   ],
-  "tris": 308,
-  "bytes": 3222
+  "tris": 1800,
+  "bytes": 18790
  },
  "lm-n": {
   "models": [
@@ -47,10 +48,25 @@
    "lm-kuandu",
    "lm-nanshan",
    "lm-klgport",
-   "lm-klgtower"
+   "lm-klgtower",
+   "lm-agora",
+   "lm-dome",
+   "lm-tpac",
+   "lm-npm",
+   "lm-miramar",
+   "lm-lover",
+   "lm-bitan",
+   "lm-banqiao",
+   "lm-sandiao",
+   "lm-jiufen",
+   "lm-hsinchu",
+   "lm-eastgate",
+   "lm-lanyang",
+   "lm-yilan",
+   "lm-guishan"
   ],
-  "tris": 6380,
-  "bytes": 60972
+  "tris": 20562,
+  "bytes": 185242
  },
  "lm-s": {
   "models": [
