@@ -98,10 +98,7 @@ const STYLE = {
     // 透視感：半透明建築加上貼地的輪廓線
     { id: 'bld-edge', type: 'line', source: 'omt', 'source-layer': 'building', minzoom: 14,
       paint: { 'line-color': P0.bldEdge, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.5, 18, 1.4], 'line-opacity': 0.85 } },
-    // 近看時的城市小細節：街道名稱與店家、廟宇、學校等地標
-    { id: 'street-names', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 16,
-      layout: { 'text-field': NAME, 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'symbol-placement': 'line', 'text-letter-spacing': 0.1 },
-      paint: { 'text-color': P0.label, 'text-halo-color': P0.halo, 'text-halo-width': 1.5, 'text-opacity': 0.95 } },
+    // 近看時的城市小細節：店家、廟宇、學校等地標（路名不畫：貼在地上很雜，跟拍時也擋畫面）
     { id: 'poi', type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: 16.5, filter: ['has', 'name'],
       layout: { 'text-field': NAME, 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 7, 'symbol-sort-key': ['get', 'rank'] },
       paint: { 'text-color': P0.label, 'text-halo-color': P0.halo, 'text-halo-width': 1.5, 'text-opacity': 0.92 } },
@@ -121,6 +118,37 @@ const SAT_SRC = {
   esri: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 19,
     attribution: '影像 © Esri, Maxar, Earthstar Geographics' },
 };
+/* Esri 在山區、海岸（例如蘇花）高倍率常沒有影像，會回一張灰底寫「Map data not yet available」的圖。
+   近看用的衛星圖磚改走 esrifb://：加 blankTile=false 讓缺的圖磚回 404，缺就往上一級找（最多 6 級），
+   找到後裁出對應的那一塊放大，畫面上是稍糊的真實照片而不是一格格的提示字 */
+const ESRI_TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+const esriParents = new Map();
+function esriBlob(z, y, x, signal) {
+  const k = z + '/' + y + '/' + x;
+  let p = esriParents.get(k);
+  if (!p) {
+    p = fetch(ESRI_TILE + k + '?blankTile=false', { signal, mode: 'cors' }).then(r => r.ok && r.status !== 204 ? r.blob() : null).catch(e => { esriParents.delete(k); if (e && e.name === 'AbortError') throw e; return null; });
+    esriParents.set(k, p); if (esriParents.size > 160) esriParents.delete(esriParents.keys().next().value);
+  }
+  return p;
+}
+if (window.maplibregl && maplibregl.addProtocol) maplibregl.addProtocol('esrifb', async (params, ac) => {
+  const [z, y, x] = params.url.slice('esrifb://'.length).split('/').map(Number);
+  for (let d = 0; d <= 6 && z - d >= 0; d++) {
+    // 只有自己這一格會被取消；上一級的圖磚別的格子也在用，不跟著取消
+    const b = await esriBlob(z - d, y >> d, x >> d, d ? undefined : ac.signal);
+    if (!b || b.size < 200) continue;
+    if (!d) return { data: await b.arrayBuffer() };
+    const img = await createImageBitmap(b), n = 1 << d, sz = img.width / n;
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    g.drawImage(img, (x % n) * sz, (y % n) * sz, sz, sz, 0, 0, 256, 256); img.close && img.close();
+    const out = cv.convertToBlob ? await cv.convertToBlob({ type: 'image/jpeg', quality: 0.86 }) : await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.86));
+    return { data: await out.arrayBuffer() };
+  }
+  throw new Error('沒有衛星影像 ' + z + '/' + y + '/' + x);
+});
+if (window.maplibregl && maplibregl.addProtocol) SAT_SRC.esri.tiles = ['esrifb://{z}/{y}/{x}'];
 // 插畫風才有的圖層：真實地圖時隱藏
 const ART_LAYERS = ['wood', 'park', 'grass', 'hills', 'water', 'shore-shallow', 'shore-foam', 'road-case', 'roads', 'road-mark', 'buildings', 'bld-edge'];
 const Basemap = {
@@ -772,7 +800,7 @@ function applyLook(force) {
   set('hills', 'hillshade-shadow-color', P.hsShadow); set('hills', 'hillshade-highlight-color', P.hsHigh); set('hills', 'hillshade-accent-color', P.hsAccent);
   // 真實地圖：照片顏色很雜，地名一律白字深色外框才看得清楚
   const lab = Basemap.real ? (P.lit ? '#E8EEF2' : '#FFFFFF') : P.label, halo = Basemap.real ? '#10161C' : P.halo;
-  for (const l of ['places', 'street-names', 'poi']) { set(l, 'text-color', lab); set(l, 'text-halo-color', halo); }
+  for (const l of ['places', 'poi']) { set(l, 'text-color', lab); set(l, 'text-halo-color', halo); }
   if (Basemap.real) { const sp = Basemap.paint(P, W); for (const l of ['sat', 'sat-world']) for (const k in sp) set(l, k, sp[k]); }
   set('park', 'fill-color', P.wood); set('grass', 'fill-color', P.wood);
   // 海岸的浪花與淺水：入夜後跟著水面暗下來
