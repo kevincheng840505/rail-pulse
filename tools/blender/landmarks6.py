@@ -109,9 +109,9 @@ def heels():
         for j in range(12):
             t = j / 12 * math.tau
             ring.append((*at(a, s, half * math.cos(t)), sole + (upper - sole) * (0.5 + 0.5 * math.sin(t))))
-        secs.append(ring)
+        secs.append(ring + [ring[0]])  # 補上最後一段，環才會閉合
     m.grid(secs, 'glass', wrap=True)
-    m.poly(list(reversed(secs[-1])), 'glass')
+    m.poly(list(reversed(secs[-1][:-1])), 'glass')
     hx = at(a, L / 2 - 1.2, 0)
     m.cyl((*hx, 0), (*hx, 11.5), 0.6, 1.6, 8, 'glass')
     return m

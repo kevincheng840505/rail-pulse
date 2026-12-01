@@ -98,7 +98,7 @@
    "lm-guishan"
   ],
   "tris": 20562,
-  "bytes": 185242
+  "bytes": 185238
  },
  "lm-s": {
   "models": [
@@ -124,8 +124,8 @@
    "lm-nmmba",
    "lm-duoliang"
   ],
-  "tris": 22157,
-  "bytes": 184870
+  "tris": 22181,
+  "bytes": 185079
  },
  "people": {
   "models": [

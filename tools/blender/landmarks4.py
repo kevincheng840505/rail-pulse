@@ -269,7 +269,7 @@ def yilan_station():
     m = Model('lm-yilan'); g = G('yilan'); a = g['ang']
     L, W = g['L'], g['W']
     prism(m, rect(L, W, a), 0, 7, 'white')
-    banded(m, rect(L * 0.99, W * 0.99, a), rect(L * 0.99, W * 0.99, a), 1, 6, 1, pane='pane', slab='white')
+    banded(m, rect(L * 1.01, W * 1.03, a), rect(L * 1.01, W * 1.03, a), 1, 6, 1, pane='pane', slab='white')  # 窗帶要包在牆外才看得到
     gable(m, a, L, W, 7, 12, over=1.2)
     prism(m, rect(9, W + 2, a), 0, 10, 'white')
     gable(m, a + 90, W + 2, 9, 10, 15, over=0.8)
