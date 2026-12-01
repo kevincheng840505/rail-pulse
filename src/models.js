@@ -528,12 +528,18 @@ function planeMesh(type, airline, gearDown, lo = false) {
    打光：主光（跟地圖的日夜、方位一樣）＋天空與地面的環境光＋一點點亮面反光，曲面才看得出立體；
    自發光的部分（亮著的車窗、車燈）不受光線影響 */
 // 半透明判斷（GL3D 與城市建築共用）：在畫面上離列車 r 以內、而且比列車近的地方變淡
+// 直接挖掉（discard），不用半透明：不必開混色（手機省很多），也不會一層層糊在列車上。
+// 越靠近鏡頭的建築挖的範圍越大；幾乎貼著鏡頭的（鏡頭鑽進樓裡）整片挖掉。邊緣用細點漸變，不會切得很硬
 const XRAY_GLSL = `
-  float xray(vec4 clip, vec4 tc, float r, float asp) {
+  bool xcut(vec4 clip, vec4 tc, float r, float asp) {
+    float rel = clip.w / tc.w;
+    if (rel > 0.97) return false;
     vec2 d = (clip.xy / clip.w - tc.xy / tc.w) * vec2(asp, 1.0);
-    float near = 1.0 - smoothstep(tc.w * 0.9, tc.w * 0.99, clip.w);
-    float inR = 1.0 - smoothstep(r * 0.75, r * 1.25, length(d));
-    return mix(1.0, 0.16, near * inR);
+    float rr = r * (1.0 + 2.2 * (1.0 - smoothstep(0.15, 0.7, rel)));
+    float cut = (1.0 - smoothstep(0.9, 0.97, rel)) * (1.0 - smoothstep(rr * 0.92, rr * 1.04, length(d)));
+    cut = max(cut, 1.0 - smoothstep(0.08, 0.16, rel));
+    float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+    return cut > h;
   }`;
 const GL3D = {
   progs: new WeakMap(),
@@ -560,7 +566,7 @@ const GL3D = {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision highp float; uniform float u_alpha; uniform vec4 u_tc; uniform float u_xr; uniform float u_asp; varying vec3 v_c; varying vec4 v_clip;
       void main() {
         float a = u_alpha;
-        if (u_xr > 0.0) a *= xray(v_clip, u_tc, u_xr, u_asp);
+        if (u_xr > 0.0 && xcut(v_clip, u_tc, u_xr, u_asp)) discard;
         gl_FragColor = vec4(clamp(v_c, 0.0, 1.0), a);
       }`.replace('void main()', XRAY_GLSL + ' void main()')));
     gl.linkProgram(prog);
@@ -606,7 +612,6 @@ const GL3D = {
   xray(gl, p, xr) {
     if (!xr) { gl.uniform1f(p.xr, 0); return; }
     gl.uniform4f(p.tc, xr.tc[0], xr.tc[1], xr.tc[2], xr.tc[3]); gl.uniform1f(p.xr, xr.r); gl.uniform1f(p.asp, xr.asp);
-    if (!gl.isEnabled(gl.BLEND)) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
   },
   // 列車（跟拍中）在畫面上的位置：回傳給 xray() 用的參數
   focusClip(matrix) {
@@ -616,7 +621,7 @@ const GL3D = {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) tc[i] += matrix[j * 4 + i] * v[j];
     if (tc[3] <= 0) return null;
     const c = map.getCanvas();
-    return { tc, r: 0.3, asp: c.width / Math.max(1, c.height) };
+    return { tc, r: 0.22, asp: c.width / Math.max(1, c.height) };
   },
   // matrix：地圖的投影矩陣；m：模型矩陣（本地公尺 → 墨卡托），兩者用雙精度相乘
   draw(gl, p, mesh, matrix, m) {
