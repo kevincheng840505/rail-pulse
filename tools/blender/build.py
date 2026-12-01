@@ -5,7 +5,7 @@
   python3 tools/blender/build.py [組名…]
 
 輸出到 models/：每組一個 .bin（網站讀的壓縮網格）和 models/glb/ 底下同名的 .glb（給人用 Blender 打開看）。
-不給組名就全部重建。組名：tr-<車型>-hi、tr-<車型>-lo、pl-<機型>-hi、pl-<機型>-lo、people、props、landmarks
+不給組名就全部重建。組名：tr-<車型>-hi、tr-<車型>-lo、pl-<機型>-hi、pl-<機型>-lo、people、props、landmarks、lm-n／lm-c／lm-s／lm-e（第三批以後依地區分包的地標）
 """
 import sys, os, json, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +29,16 @@ def groups():
     g['people'] = lambda: build_one(lambda p: people.build(p, specs), 'people')
     g['props'] = lambda: build_one(lambda p: props.build(p, specs), 'props')
     g['landmarks'] = lambda: build_one(lambda p: landmarks.build(p, specs), 'landmarks')
+    # 第三批以後依地區分包：北 n、中 c、南 s、東 e（含離島依位置歸入）
+    import landmarks3
+    for r in 'ncse':
+        g['lm-' + r] = (lambda r: lambda: build_one(lambda p: landmarks3.build_region(p, r, LM_MODULES()), 'lm-' + r))(r)
     return g
+
+
+def LM_MODULES():
+    import landmarks3
+    return [landmarks3]
 
 
 manifest = {}

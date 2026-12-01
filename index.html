@@ -5583,6 +5583,20 @@ const City = (() => {
     { id: 'lm-lianchi', name: '蓮池潭龍虎塔', ll: [120.292514, 22.680568], hide: [[120.292514, 22.680568, 10], [120.292444, 22.680385, 10]] },
     { id: 'lm-weiwuying', name: '衛武營', ll: [120.342396, 22.622918], hide: [[120.342396, 22.622918, 130]] },
     { id: 'lm-eluanbi', name: '鵝鑾鼻燈塔', ll: [120.852659, 21.902236], hide: [[120.852659, 21.902236, 7]] },
+    // 第三批以後依地區分包（g：models/lm-n、lm-c、lm-s、lm-e），鏡頭靠近才下載
+    { id: 'lm-tpe', name: '台北車站', ll: [121.517114, 25.047717], g: 'lm-n', hide: [[121.517114, 25.047717, 80]] },
+    { id: 'lm-kuandu', name: '關渡大橋', ll: [121.45724, 25.125549], g: 'lm-n', hide: [] },
+    { id: 'lm-tcg', name: '高鐵台中站', ll: [120.615812, 24.111489], g: 'lm-c', hide: [[120.615812, 24.111489, 150]] },
+    { id: 'lm-longteng', name: '龍騰斷橋', ll: [120.773743, 24.359314], g: 'lm-c', hide: [] },
+    { id: 'lm-tnn', name: '台南車站', ll: [120.212597, 22.997151], g: 'lm-s', hide: [[120.212597, 22.997151, 30]] },
+    { id: 'lm-khh', name: '高雄車站', ll: [120.302604, 22.639514], g: 'lm-s', hide: [[120.302604, 22.639514, 30]] },
+    { id: 'lm-hln', name: '花蓮車站', ll: [121.601248, 23.992445], g: 'lm-e', hide: [[121.601248, 23.992445, 45]] },
+    { id: 'lm-ttt', name: '台東車站', ll: [121.123013, 22.793782], g: 'lm-e', hide: [[121.123013, 22.793782, 45]] },
+    { id: 'lm-nanshan', name: '南山廣場', ll: [121.56739, 25.034402], g: 'lm-n', hide: [[121.56739, 25.034402, 60]] },
+    { id: 'lm-klgport', name: '基隆港西岸旅運大樓', ll: [121.739318, 25.132753], g: 'lm-n', hide: [[121.739318, 25.132753, 90]] },
+    { id: 'lm-klgtower', name: '基隆塔', ll: [121.74702, 25.13283], g: 'lm-n', hide: [] },
+    { id: 'lm-tocjy', name: '北回歸線太陽館', ll: [120.41646, 23.453391], g: 'lm-s', hide: [[120.41646, 23.453391, 16]] },
+    { id: 'lm-tochl', name: '北回歸線標誌（舞鶴）', ll: [121.357878, 23.465443], g: 'lm-e', hide: [[121.357878, 23.465443, 14]] },
   ];
   const HIDE = LANDMARKS.flatMap(L => L.hide);
   function hidden(lon, lat) {
@@ -6291,8 +6305,8 @@ const City = (() => {
   const LM_MESH = new Map(); // id + 日夜 → 上傳好的網格
   const LM_FIXED = { frame: '#3C4650', spire: '#B9C1C8', beacon: '#FF3B30', ruyi: '#C9A14A', deck: '#8C9298', pier: '#B8BCC0', rail: '#D8DCDF', hexf: '#E9EDF0' };
   function lmColor(L, night) {
-    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33' }[L.id] || '#6F8599';
-    const tileOf = { 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E' }[L.id] || '#6B6B6B';
+    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33', 'lm-nanshan': '#7E95A6', 'lm-klgport': '#6E8FA6', 'lm-tcg': '#5E7487', 'lm-hln': '#6F8DA0' }[L.id] || '#6F8599';
+    const tileOf = { 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E', 'lm-tpe': '#7A5A3E', 'lm-ttt': '#4A4F55', 'lm-khh': '#5F9157' }[L.id] || '#6B6B6B';
     // 古蹟、紀念建築晚上打投射燈：牆面亮一點
     const flood = (hex, k) => night ? mcol(mixHex(hex, '#1A1E24', 0.45), k) : mcol(hex);
     return role => {
@@ -6318,12 +6332,12 @@ const City = (() => {
   function lmMesh(L, night) {
     const key = L.id + (night ? 'n' : 'd');
     let m = LM_MESH.get(key); if (m) return m;
-    const M = Blend.get('landmarks', L.id); if (!M) return null;
+    const M = Blend.get(L.g || 'landmarks', L.id); if (!M) return null;
     m = GL3D.upload(gl, Blend.paint(M, lmColor(L, night)));
     LM_MESH.set(key, m);
     return m;
   }
-  Blend.onload(name => { if (name === 'landmarks' && map) map.triggerRepaint(); });
+  Blend.onload(name => { if ((name === 'landmarks' || name.startsWith('lm-')) && map) map.triggerRepaint(); });
 
   /* ---------- 繪製 ---------- */
   const layer = {
