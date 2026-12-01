@@ -53,10 +53,26 @@
    "lm-hln",
    "lm-ttt",
    "lm-tochl",
-   "lm-nfa"
+   "lm-nfa",
+   "lm-changchun",
+   "lm-browntree",
+   "lm-tiehua",
+   "lm-sanxian",
+   "lm-greenisl"
   ],
-  "tris": 1800,
-  "bytes": 18790
+  "tris": 5006,
+  "bytes": 43439
+ },
+ "lm-i": {
+  "models": [
+   "lm-penghu",
+   "lm-shuangxin",
+   "lm-juguang",
+   "lm-kmbridge",
+   "lm-qinbi"
+  ],
+  "tris": 6006,
+  "bytes": 52509
  },
  "lm-n": {
   "models": [
@@ -82,7 +98,7 @@
    "lm-guishan"
   ],
   "tris": 20562,
-  "bytes": 185242
+  "bytes": 185238
  },
  "lm-s": {
   "models": [
@@ -105,10 +121,11 @@
    "lm-fgs",
    "lm-xiadan",
    "lm-dapeng",
-   "lm-nmmba"
+   "lm-nmmba",
+   "lm-duoliang"
   ],
-  "tris": 21925,
-  "bytes": 182684
+  "tris": 22181,
+  "bytes": 185079
  },
  "people": {
   "models": [

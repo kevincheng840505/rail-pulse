@@ -29,16 +29,16 @@ def groups():
     g['people'] = lambda: build_one(lambda p: people.build(p, specs), 'people')
     g['props'] = lambda: build_one(lambda p: props.build(p, specs), 'props')
     g['landmarks'] = lambda: build_one(lambda p: landmarks.build(p, specs), 'landmarks')
-    # 第三批以後依地區分包：北 n、中 c、南 s、東 e（含離島依位置歸入）
+    # 第三批以後依地區分包：北 n、中 c、南 s、東 e（含綠島），外島 i（澎湖、金門、馬祖）
     import landmarks3
-    for r in 'ncse':
+    for r in 'ncsei':
         g['lm-' + r] = (lambda r: lambda: build_one(lambda p: landmarks3.build_region(p, r, LM_MODULES()), 'lm-' + r))(r)
     return g
 
 
 def LM_MODULES():
-    import landmarks3, landmarks4, landmarks5, landmarks6
-    return [landmarks3, landmarks4, landmarks5, landmarks6]
+    import landmarks3, landmarks4, landmarks5, landmarks6, landmarks7
+    return [landmarks3, landmarks4, landmarks5, landmarks6, landmarks7]
 
 
 manifest = {}
