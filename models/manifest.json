@@ -24,6 +24,43 @@
   "tris": 31809,
   "bytes": 263820
  },
+ "lm-c": {
+  "models": [
+   "lm-tcg",
+   "lm-longteng"
+  ],
+  "tris": 2576,
+  "bytes": 23210
+ },
+ "lm-e": {
+  "models": [
+   "lm-hln",
+   "lm-ttt",
+   "lm-tochl"
+  ],
+  "tris": 308,
+  "bytes": 3222
+ },
+ "lm-n": {
+  "models": [
+   "lm-tpe",
+   "lm-kuandu",
+   "lm-nanshan",
+   "lm-klgport",
+   "lm-klgtower"
+  ],
+  "tris": 6380,
+  "bytes": 60972
+ },
+ "lm-s": {
+  "models": [
+   "lm-tnn",
+   "lm-khh",
+   "lm-tocjy"
+  ],
+  "tris": 3770,
+  "bytes": 29822
+ },
  "people": {
   "models": [
    "p-shoe",
