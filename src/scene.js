@@ -74,7 +74,8 @@ function sideOffset(trip) {
     const L = liveryOf(trip);
     trip._side = (LEFT_HAND[trip.sys] ? -1 : 1) * (L.w * EX / 2 + 0.5) / 1000;
   }
-  return trip._side;
+  // 待避中的列車（app.js 的 untangle）再往外移到待避線
+  return trip._sid ? trip._side + Math.sign(trip._side) * trip._sid : trip._side;
 }
 function trackPoint(trip, km) {
   // 方向取前後各 12 公尺的連線，經過車站接點或轉角時不會突然轉向

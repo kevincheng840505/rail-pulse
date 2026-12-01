@@ -140,11 +140,10 @@ const Cruise = (() => {
   // 選車、跟拍、看飛機：結束巡航
   const _follow = follow;
   follow = function (...a) { if (C.phase !== 'off') { C.on = false; stop(); render(); } return _follow.apply(this, a); };
-  // 漫遊：大約每四次插一段巡航（不在看飛機時）
+  // 漫遊只換列車與飛機，不插巡航（巡航要自己按）
   const _roamNext = roamNext;
   roamNext = function () {
     if (C.phase !== 'off' && C.roamShot) stop();
-    if (!disabled && S.roam && !C.on && S.mapReady && Math.random() < 0.25 && !(AIR && AIR.watch)) { begin(true); return; }
     return _roamNext();
   };
   const _setRoam = setRoam;
