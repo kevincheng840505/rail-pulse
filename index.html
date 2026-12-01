@@ -3619,13 +3619,16 @@ function stationPeople(node, R, idx, m, out, cap) {
 }
 
 /* ---------- 跟車視角 ---------- */
+// 每個視角都避開被樓擋住：要嘛夠高往下看，要嘛站在軌道上方或沿著軌道看（軌道穿過的建物不畫，沿線視線是空的）
 const VIEWS = [
-  { id: 'persp', name: '透視' },
-  { id: 'chase', name: '追車' },
-  { id: 'side', name: '側拍' },
-  { id: 'orbit', name: '環繞' },
-  { id: 'trackside', name: '路邊' },
-  { id: 'aerial', name: '空拍' },
+  { id: 'persp', name: '透視' },   // 斜上方，看整列車與周圍街區
+  { id: 'chase', name: '追車' },   // 後上方跟著
+  { id: 'bridge', name: '天橋' },  // 站在前方跨線天橋上，看列車從遠處開過來、從腳下穿過
+  { id: 'platform', name: '月台' }, // 在下一個停靠站的月台上等車進站
+  { id: 'rooftop', name: '頂樓' }, // 沿線最高的屋頂上，看列車在城市裡穿過
+  { id: 'cab', name: '車頭' },     // 司機的視野：沿著軌道往前看
+  { id: 'orbit', name: '環繞' },   // 高處繞著車頭轉
+  { id: 'aerial', name: '空拍' },  // 正上方高空
 ];
 const M = 0.001; // 1 公尺 = 0.001 公里
 const offsetPt = (p, along, side) => {
@@ -3839,8 +3842,8 @@ const STYLE = {
 
 /* ---------- 真實地圖（衛星影像底圖） ----------
    參考軌島的「衛星」外觀：把插畫風的陸地、森林、水面、道路換成真實的航空與衛星照片，
-   鐵道、車站、列車、3D 模型與地名照舊疊在上面。影像用內政部國土測繪中心的正射影像（台灣最清楚），
-   萬一該服務讀不到，自動改用 Esri World Imagery。兩者都是公開圖磚，不需要金鑰。 */
+   鐵道、車站、列車、3D 模型與地名照舊疊在上面。影像用 Esri World Imagery（沒有浮水印）；
+   內政部國土測繪中心的正射影像比較清楚但印有浮水印，網址加 ?sat=nlsc 才用。兩者都是公開圖磚，不需要金鑰。 */
 const SAT_SRC = {
   nlsc: { type: 'raster', tiles: ['https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}'], tileSize: 256, minzoom: 7, maxzoom: 19,
     attribution: '影像 © 內政部國土測繪中心', bounds: [118.0, 21.8, 122.2, 26.5] },
@@ -3861,7 +3864,8 @@ const Basemap = {
   },
   ensure() {
     if (this.src || !map) return;
-    this.src = this.failed ? 'esri' : 'nlsc';
+    // 國土測繪中心的正射影像有「NLSC 2023」浮水印，預設改用 Esri；網址加 ?sat=nlsc 仍可切回
+    this.src = this.failed || new URLSearchParams(location.search).get('sat') !== 'nlsc' ? 'esri' : 'nlsc';
     map.addSource('sat', SAT_SRC[this.src]);
     // 國土測繪中心只涵蓋台灣：外圍（外海、離島以外）放一層 Esri 當底
     if (this.src === 'nlsc' && !map.getSource('sat-world')) map.addSource('sat-world', { ...SAT_SRC.esri, maxzoom: 9 });
@@ -4692,23 +4696,23 @@ function viewCamera(trip, pos, now, dt) {
       to = trackPoint(trip, pos.km - Math.min(len * 0.45, 0.12)); ta = 0;
       from = offsetPt(to, -190 * M, 150 * M); fa = 250; break;
     }
-    case 'side': {
-      // 以車頭為主：從斜前方側面看車頭與前兩三節
-      const head = trackPoint(trip, pos.km - 3 * M);
-      from = offsetPt(head, 34 * M, 38 * M); fa = 55; to = head; ta = H * 0.5; break;
-    }
     case 'orbit': {
-      // 繞著車頭轉
+      // 高處繞著車頭轉
       const head = trackPoint(trip, pos.km - 2 * M), a = now * 0.00011;
       from = { x: head.x + Math.cos(a) * 55 * M, y: head.y + Math.sin(a) * 55 * M }; fa = 60; to = head; ta = H * 0.5; break;
     }
-    case 'trackside': {
-      // 站在前方軌道旁等列車經過，過了再換下一個點
-      if (!S.ts || S.ts.trip !== trip || pos.km - S.ts.km > len + 0.05 || S.ts.km - pos.km > 0.6) {
-        const km = pos.km + 0.22, p = trackPoint(trip, km), side = (Math.random() < 0.5 ? -1 : 1) * 24 * M;
-        S.ts = { trip, km, pt: offsetPt(p, 0, side) };
-      }
-      from = S.ts.pt; fa = 30; to = trackPoint(trip, pos.km - Math.min(len * 0.2, 0.03)); ta = H * 0.5; anchor = null; break;
+    case 'bridge': case 'platform': case 'rooftop': {
+      // 固定機位：在列車前方架一個點，列車經過（或開走）後再換下一個點。換點就像電視轉播切鏡頭，中間不移動
+      const V = S.ts && S.ts.trip === trip && S.ts.view === S.view ? S.ts : null;
+      if (!V || pos.km - V.km > V.pass || V.km - pos.km > 1.5) S.ts = fixedShot(trip, pos, len, H);
+      const F = S.ts, el0 = elevAt(trip, pos.km);
+      from = F.pt; fa = F.z - el0; // 下面會再加上列車所在的高架高度，這裡先扣掉，機位高度才是自己的
+      to = trackPoint(trip, pos.km - Math.min(len * 0.35, 0.05)); ta = H * 0.5; anchor = null; break;
+    }
+    case 'cab': {
+      // 司機視野：車頭前方、比車頂高一點，沿著軌道往前看（地圖的俯仰角有上限，實際會稍微往下看）
+      from = trackPoint(trip, pos.km + 1 * M); fa = H + 1.5;
+      to = trackPoint(trip, pos.km + 0.06); ta = elevAt(trip, pos.km + 0.06) - elevAt(trip, pos.km); anchor = null; break;
     }
     case 'aerial': {
       to = trackPoint(trip, pos.km - near * 0.5); from = offsetPt(to, -110 * M, 0); fa = 340; ta = 0; break;
@@ -4740,6 +4744,34 @@ function viewCamera(trip, pos, now, dt) {
     return camFromTo(fl, drop + el + S.gnd.f, tl2, S.gnd.t);
   }
   return camFromTo(fl, fa + S.gnd.f, tl, ta + S.gnd.t);
+}
+/* 固定機位（天橋、月台、頂樓）：位置與高度（公尺，含高架）、列車開過多遠之後換下一個點 */
+function fixedShot(trip, pos, len, H) {
+  const total = trip.cum[trip.cum.length - 1], side = Math.sign(sideOffset(trip)) || 1;
+  const at = (km, off) => { const p = trackPoint(trip, Math.min(total, km)); return offsetPt(p, 0, off); };
+  if (S.view === 'platform') {
+    // 下一個停靠站（停站中就是這一站）；太遠就在前方 500 公尺的路邊
+    let j = pos.atStation ? pos.seg : pos.seg + 1;
+    while (j < trip.nodes.length - 1 && !(trip.times[j] && trip.times[j].stop)) j++;
+    let km = trip.cum[Math.min(j, trip.cum.length - 1)];
+    if (km - pos.km > 1.2) km = pos.km + 0.5;
+    // 站在月台上、車頭停的地方再往前一點，往列車來的方向看
+    const k = km + 0.02;
+    return { trip, view: S.view, km: k, pass: len + 0.08, pt: at(k, side * 6.5 * M), z: elevAt(trip, k) + 2.6 };
+  }
+  if (S.view === 'rooftop') {
+    // 前方 250 公尺附近，軌道兩側 25～70 公尺內最高的屋頂；沒有樓就站在 35 公尺高的地方
+    const k = pos.km + 0.25; let best = null;
+    if (typeof City !== 'undefined' && City.active()) for (const d of [-0.04, 0, 0.04, 0.08]) for (const s of [-1, 1]) for (const o of [25, 40, 55, 70]) {
+      const p = at(k + d, s * o * M), ll = unproj(p.x, p.y), h = City.heightAt(ll[0], ll[1]);
+      if (h > 8 && (!best || h > best.h)) best = { p, h, k: k + d };
+    }
+    if (best) return { trip, view: S.view, km: best.k, pass: len + 0.06, pt: best.p, z: best.h + 3 };
+    return { trip, view: S.view, km: k, pass: len + 0.06, pt: at(k, side * 40 * M), z: 35 };
+  }
+  // 天橋：前方 220 公尺、軌道正上方 13 公尺（高架段再加上高架高度）
+  const k = pos.km + 0.22;
+  return { trip, view: S.view, km: k, pass: 0.005, pt: at(k, side * -2 * M), z: elevAt(trip, k) + 13 };
 }
 /* 由攝影機位置與注視點（經緯度＋高度公尺）換算 MapLibre 的 center/zoom/pitch/bearing */
 function camFromTo(fl, fa, tl, ta, maxPitch) {
