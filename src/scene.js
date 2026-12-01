@@ -562,13 +562,16 @@ function stationPeople(node, R, idx, m, out, cap) {
 }
 
 /* ---------- 跟車視角 ---------- */
+// 每個視角都避開被樓擋住：要嘛夠高往下看，要嘛站在軌道上方或沿著軌道看（軌道穿過的建物不畫，沿線視線是空的）
 const VIEWS = [
-  { id: 'persp', name: '透視' },
-  { id: 'chase', name: '追車' },
-  { id: 'side', name: '側拍' },
-  { id: 'orbit', name: '環繞' },
-  { id: 'trackside', name: '路邊' },
-  { id: 'aerial', name: '空拍' },
+  { id: 'persp', name: '透視' },   // 斜上方，看整列車與周圍街區
+  { id: 'chase', name: '追車' },   // 後上方跟著
+  { id: 'bridge', name: '天橋' },  // 站在前方跨線天橋上，看列車從遠處開過來、從腳下穿過
+  { id: 'platform', name: '月台' }, // 在下一個停靠站的月台上等車進站
+  { id: 'rooftop', name: '頂樓' }, // 沿線最高的屋頂上，看列車在城市裡穿過
+  { id: 'cab', name: '車頭' },     // 司機的視野：沿著軌道往前看
+  { id: 'orbit', name: '環繞' },   // 高處繞著車頭轉
+  { id: 'aerial', name: '空拍' },  // 正上方高空
 ];
 const M = 0.001; // 1 公尺 = 0.001 公里
 const offsetPt = (p, along, side) => {
