@@ -879,11 +879,15 @@ function untangle(list) {
   }
   for (const p of live) {
     const t = p.trip;
-    if (!t._stopAt) { t._sid = 0; t._slot = 0; t._slotKey = null; continue; }
+    if (!t._stopAt) { t._sid = 0; t._turn = null; t._slot = 0; t._slotKey = null; continue; }
     // 跟 scene.js 的 platformTrack 同一條轉轍曲線：月台前後 120 m 從本線轉過去
     const Lay = stationLayout(t._stopAt.node, t), kS = t._stopAt.kS, len = trainLength(t), km = p.pos.km;
     const u = Math.min(1, Math.max(0, Math.min((km - (kS - len - 0.136)) / 0.12, (kS + 0.136 - km) / 0.12))), sm = u * u * (3 - 2 * u);
-    t._sid = (Lay.T[Math.min(t._slot, Lay.n)] - Lay.T[0]) * sm;
+    const dT = Lay.T[Math.min(t._slot, Lay.n)] - Lay.T[0];
+    t._sid = dT * sm; // 車頭的位置；每節車廂在 sideOffset 依 _turn 各自算
+    t._turn = { k0: kS - len - 0.136, k1: kS + 0.136, r: 0.12, d: dT };
+    if (SLOT_MEM.size > 3000) SLOT_MEM.clear();
+    SLOT_MEM.set(t.idx + '|' + t._stopAt.node.id, Math.min(t._slot, Lay.n));
   }
   void dt;
   return live;

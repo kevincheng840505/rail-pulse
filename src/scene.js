@@ -69,17 +69,22 @@ const trainLength = trip => { const L = liveryOf(trip); return (L.n * L.len + (L
 /* 上下行各走一條軌道：資料只有一條中心線，依行進方向往旁邊偏移半個軌距，會車時才不會疊在一起。
    台鐵、高鐵靠左行駛，捷運靠右 */
 const LEFT_HAND = { TRA: 1, THSR: 1 };
-function sideOffset(trip) {
+function sideOffset(trip, km) {
   if (trip._side == null) {
     const L = liveryOf(trip);
     trip._side = (LEFT_HAND[trip.sys] ? -1 : 1) * (L.w * EX / 2 + 0.9) / 1000; // 上下行之間留 1.8 m，彎道上平滑過的中心線偏一點也不會擦到
   }
-  // 待避中的列車（app.js 的 untangle）再往外移到待避線
-  return trip._sid ? trip._side + Math.sign(trip._side) * trip._sid : trip._side;
+  // 停站的列車（app.js 的 untangle）轉進月台股道。有給 km 時每節車廂各自沿轉轍曲線算，車尾才會跟著車頭轉過去
+  let sid = trip._sid;
+  const T = trip._turn;
+  if (T && km != null) { const u = Math.min(1, Math.max(0, Math.min((km - T.k0) / T.r, (T.k1 - km) / T.r))); sid = T.d * u * u * (3 - 2 * u); }
+  return sid ? trip._side + Math.sign(trip._side) * sid : trip._side;
 }
+// 每班車在每個車站分到第幾條月台股道（旅客要知道車門開在哪邊）
+const SLOT_MEM = new Map();
 function trackPoint(trip, km) {
   // 方向取前後各 12 公尺的連線，經過車站接點或轉角時不會突然轉向
-  const p = centerPoint(trip, km), a = centerPoint(trip, km - 0.012), b = centerPoint(trip, km + 0.012), o = sideOffset(trip);
+  const p = centerPoint(trip, km), a = centerPoint(trip, km - 0.012), b = centerPoint(trip, km + 0.012), o = sideOffset(trip, km);
   const h = Math.hypot(b.x - a.x, b.y - a.y) > 1e-6 ? Math.atan2(b.y - a.y, b.x - a.x) : p.heading;
   // 投影座標 y 軸朝南，o 為正時偏向行進方向的右側
   return { x: p.x - Math.sin(h) * o, y: p.y + Math.cos(h) * o, heading: h };
@@ -546,7 +551,9 @@ function stationPeople(node, R, idx, m, out, cap) {
     const doorsOf = ev => {
       const pos = tripPos(ev.t, (ev.arr + ev.dep) / 2 + ev.off); if (!pos) return [];
       const w2 = liveryOf(ev.t).w * EX / 2000, sgt = Math.sign(sideOffset(ev.t)) || 1;
-      return trainDoors(ev.t, pos.km).map(dk => { const p = trackPoint(ev.t, dk), nx = -Math.sin(p.heading) * sgt, ny = Math.cos(p.heading) * sgt; return { x: p.x + nx * w2, y: p.y + ny * w2, nx, ny }; });
+      // 停在第幾條股道就用那條股道的位置；第二股道的車停在島式月台外側，開靠島式月台那一側的門（旅客都在第一座月台）
+      const Lt = stationLayout(node, ev.t), slot = Lt.n ? Math.min(Lt.n, SLOT_MEM.get(ev.t.idx + '|' + node.id) || 1) : 0, lat = Lt.T[slot] * sgt, dir = slot >= 2 ? -sgt : sgt;
+      return trainDoors(ev.t, pos.km).map(dk => { const f = railFrame(ev.t, dk), nx = f.nx * dir, ny = f.ny * dir; return { x: f.x + f.nx * lat + nx * w2, y: f.y + f.ny * lat + ny * w2, nx, ny }; });
     };
     // 下車：開門後一個接一個走出來，走向最近的樓梯
     for (const ev of recent) {
