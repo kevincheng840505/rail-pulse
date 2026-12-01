@@ -338,8 +338,9 @@ def ll_of(key):
 
 
 def region(ll):
-    """第三批以後的地標依地區分包（models/lm-n、lm-c、lm-s、lm-e），網站只下載鏡頭附近那一包"""
+    """第三批以後的地標依地區分包（models/lm-n、lm-c、lm-s、lm-e），網站只下載鏡頭附近那一包；外島另成 lm-i"""
     lon, lat = ll
+    if lon < 120.0: return 'i'  # 外島：澎湖、金門、馬祖
     if lon > 121.0 and lat < 24.0 or lon > 121.45 and lat < 24.65: return 'e'
     if lat >= 24.62: return 'n'
     if lat >= 23.55: return 'c'
