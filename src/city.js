@@ -13,7 +13,7 @@ const City = (() => {
   const CW = 1000 / 300;            // 窗格寬（公尺）；1000 公尺剛好 300 格，跨圖磚的牆窗格才對得齊
   const tiles = new Map();          // 圖磚 key → { z, x, y, chunks: [{ vb, ib, n }], m, used }
   const queue = [];                 // 等著建網格的圖磚
-  let gl = null, prog = null, timer = 0, frameNo = 0, poiOff = false;
+  let gl = null, prog = null, timer = 0, frameNo = 0;
   const q = new URLSearchParams(location.search);
   const off = q.get('city') === '0';
 
@@ -453,13 +453,16 @@ const City = (() => {
       const P = S.P || {};
       // 地標：遠一點也畫（101 有 500 公尺高）
       drawLandmarks(g, matrix, z, night > 0.45);
+      syncPoi(matrix);
       if (!prog || !active()) return;
       const sc = map.style && map.style.sourceCaches && map.style.sourceCaches.omt;
       if (!sc || !sc.getRenderableIds) return;
       const list = [], seen = new Set();
       // 離鏡頭太遠的圖磚不建也不畫（斜看時遠處一大片低縮放圖磚最耗；反正有霧）
-      let cam = null; try { cam = map.getFreeCameraOptions().position; } catch {}
-      const far = (COARSE ? 2600 : 6000) * (cam ? maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits() : 0);
+      let cam = null;
+      try { cam = maplibregl.MercatorCoordinate.fromLngLat(map.transform.getCameraPosition().lngLat); } catch {}
+      if (!cam || !isFinite(cam.x)) cam = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+      const far = (COARSE ? 2600 : 6000) * cam.meterInMercatorCoordinateUnits();
       for (const id of sc.getRenderableIds()) {
         const tile = sc.getTileByID(id); if (!tile || !tile.querySourceFeatures || tile.state !== 'loaded' && tile.state !== 'reloading') continue;
         const key = tile.tileID.canonical.key; if (seen.has(key)) continue; seen.add(key);
@@ -486,8 +489,6 @@ const City = (() => {
       g.uniform3f(U.tint, tint[0], tint[1], tint[2]);
       g.uniform1f(U.alpha, 1);
       const xr = GL3D.focusClip(matrix);
-      // 跟拍近看時把店家、地點標籤收起來：不然會浮在挖掉的建築上，畫面很亂
-      if (!!xr !== poiOff) { poiOff = !!xr; try { map.setLayoutProperty('poi', 'visibility', poiOff ? 'none' : 'visible'); } catch {} }
       if (xr) { g.uniform4f(U.tc, xr.tc[0], xr.tc[1], xr.tc[2], xr.tc[3]); g.uniform1f(U.xr, xr.r); g.uniform1f(U.asp, xr.asp); } else g.uniform1f(U.xr, 0);
       g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.depthMask(true); g.disable(g.CULL_FACE);
       g.disable(g.BLEND); // 建築都是實心的，不必混色（手機上很耗）
@@ -511,6 +512,12 @@ const City = (() => {
       g.disable(g.BLEND);
     },
   };
+  // 店家、地點標籤：隱藏介面（clean）或跟拍近看（建築會被挖洞，標籤浮在上面很亂）時收起來，其他時候顯示。
+  // 每一格依狀態推出該有的樣子，跟 toggleClean 寫的不一致就改回來
+  function syncPoi(matrix) {
+    const want = document.body.classList.contains('clean') || GL3D.focusClip(matrix) ? 'none' : 'visible';
+    try { if ((map.getLayoutProperty('poi', 'visibility') || 'visible') !== want) map.setLayoutProperty('poi', 'visibility', want); } catch {}
+  }
   function drawLandmarks(g, matrix, z, night) {
     if (off || !S.buildings || z < 10.5) return;
     const c = map.getCenter(), far = 2 ** (16 - z) * 2.2; // 公里：畫面中心附近才畫
