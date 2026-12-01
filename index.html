@@ -5613,6 +5613,22 @@ const City = (() => {
     { id: 'lm-yilan', name: '宜蘭車站', ll: [121.758039, 24.754575], g: 'lm-n', hide: [[121.758039, 24.754575, 20]] },
     { id: 'lm-guishan', name: '龜山島', ll: [121.95, 24.843], g: 'lm-n', hide: [], noTerrain: true, far: 25 },
     { id: 'lm-nfa', name: '南方澳跨港大橋', ll: [121.86615, 24.5857], g: 'lm-e', hide: [] },
+    { id: 'lm-tcnew', name: '台中車站新站', ll: [120.687128, 24.1372], g: 'lm-c', hide: [[120.686499, 24.13694, 45], [120.687128, 24.1372, 45], [120.687757, 24.13746, 45]] },
+    { id: 'lm-cityhall', name: '台中市政府', ll: [120.646842, 24.161724], g: 'lm-c', hide: [[120.646084, 24.162146, 32], [120.646589, 24.161865, 32], [120.647095, 24.161583, 32], [120.6476, 24.161302, 32]] },
+    { id: 'lm-luce', name: '路思義教堂', ll: [120.600546, 24.178893], g: 'lm-c', hide: [[120.600546, 24.178893, 15]] },
+    { id: 'lm-ntmofa', name: '國立台灣美術館', ll: [120.663417, 24.141562], g: 'lm-c', hide: [[120.6641, 24.141646, 62], [120.663417, 24.141562, 62], [120.662734, 24.141478, 62]] },
+    { id: 'lm-baseball', name: '台中洲際棒球場', ll: [120.684681, 24.199625], g: 'lm-c', hide: [[120.684681, 24.199625, 100]] },
+    { id: 'lm-lihpao', name: '麗寶天空之夢摩天輪', ll: [120.700801, 24.325203], g: 'lm-c', hide: [[120.700801, 24.325203, 50]] },
+    { id: 'lm-gaomei', name: '高美燈塔與風車', ll: [120.550081, 24.309494], g: 'lm-c', hide: [[120.550081, 24.309494, 8]], far: 8 },
+    { id: 'lm-daan', name: '大安溪鐵橋（花樑鋼橋）', ll: [120.75679, 24.32829], g: 'lm-c', hide: [], far: 6 },
+    { id: 'lm-shengxing', name: '勝興車站', ll: [120.78196, 24.38797], g: 'lm-c', hide: [[120.78196, 24.38797, 12]] },
+    { id: 'lm-cape', name: '後龍好望角風車', ll: [120.7312, 24.6017], g: 'lm-c', hide: [], far: 8 },
+    { id: 'lm-buddha', name: '八卦山大佛', ll: [120.548735, 24.078214], g: 'lm-c', hide: [[120.548735, 24.078214, 12]] },
+    { id: 'lm-lukang', name: '鹿港天后宮', ll: [120.43118, 24.059389], g: 'lm-c', hide: [[120.43118, 24.059389, 32]] },
+    { id: 'lm-jiji', name: '集集車站', ll: [120.784946, 23.826714], g: 'lm-c', hide: [[120.784946, 23.826714, 14]] },
+    { id: 'lm-cien', name: '日月潭慈恩塔', ll: [120.9206, 23.8412], g: 'lm-c', hide: [[120.9206, 23.8412, 12]] },
+    { id: 'lm-xiluo', name: '西螺大橋', ll: [120.46111, 23.813714], g: 'lm-c', hide: [], far: 6 },
+    { id: 'lm-beigang', name: '北港朝天宮', ll: [120.30394, 23.567593], g: 'lm-c', hide: [[120.30394, 23.567593, 40]] },
   ];
   const HIDE = LANDMARKS.flatMap(L => L.hide);
   function hidden(lon, lat) {
@@ -6321,8 +6337,8 @@ const City = (() => {
   const LM_MESH = new Map(); // id + 日夜 → 上傳好的網格
   const LM_FIXED = { frame: '#3C4650', spire: '#B9C1C8', beacon: '#FF3B30', ruyi: '#C9A14A', deck: '#8C9298', pier: '#B8BCC0', rail: '#D8DCDF', hexf: '#E9EDF0' };
   function lmColor(L, night) {
-    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33', 'lm-nanshan': '#7E95A6', 'lm-klgport': '#6E8FA6', 'lm-tcg': '#5E7487', 'lm-hln': '#6F8DA0', 'lm-agora': '#5C7A86', 'lm-dome': '#3E4C58', 'lm-tpac': '#4A5560', 'lm-miramar': '#4E6478', 'lm-banqiao': '#5E7C94' }[L.id] || '#6F8599';
-    const tileOf = { 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E', 'lm-tpe': '#7A5A3E', 'lm-ttt': '#4A4F55', 'lm-khh': '#5F9157', 'lm-agora': '#4F7D48', 'lm-npm': '#3F6B57', 'lm-hsinchu': '#4F6A6A', 'lm-eastgate': '#5A524B', 'lm-guishan': '#4C6E44', 'lm-jiufen': '#4A4440', 'lm-yilan': '#6A6E72' }[L.id] || '#6B6B6B';
+    const glassOf = { 'lm-tcnew': '#6F8DA0', 'lm-cityhall': '#5E7F96', 'lm-ntmofa': '#6E8FA6', 'lm-lihpao': '#6F8DA0', 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33', 'lm-nanshan': '#7E95A6', 'lm-klgport': '#6E8FA6', 'lm-tcg': '#5E7487', 'lm-hln': '#6F8DA0', 'lm-agora': '#5C7A86', 'lm-dome': '#3E4C58', 'lm-tpac': '#4A5560', 'lm-miramar': '#4E6478', 'lm-banqiao': '#5E7C94' }[L.id] || '#6F8599';
+    const tileOf = { 'lm-luce': '#C9A44A', 'lm-buddha': '#45413D', 'lm-lukang': '#B8562E', 'lm-beigang': '#B8562E', 'lm-cien': '#C08A35', 'lm-shengxing': '#3A3A3C', 'lm-jiji': '#33363A', 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E', 'lm-tpe': '#7A5A3E', 'lm-ttt': '#4A4F55', 'lm-khh': '#5F9157', 'lm-agora': '#4F7D48', 'lm-npm': '#3F6B57', 'lm-hsinchu': '#4F6A6A', 'lm-eastgate': '#5A524B', 'lm-guishan': '#4C6E44', 'lm-jiufen': '#4A4440', 'lm-yilan': '#6A6E72' }[L.id] || '#6B6B6B';
     // 古蹟、紀念建築晚上打投射燈：牆面亮一點
     const flood = (hex, k) => night ? mcol(mixHex(hex, '#1A1E24', 0.45), k) : mcol(hex);
     return role => {
