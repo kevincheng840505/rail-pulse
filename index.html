@@ -3866,7 +3866,8 @@ const Basemap = {
     if (this.src || !map) return;
     // 國土測繪中心的正射影像有「NLSC 2023」浮水印，預設改用 Esri；網址加 ?sat=nlsc 仍可切回
     this.src = this.failed || new URLSearchParams(location.search).get('sat') !== 'nlsc' ? 'esri' : 'nlsc';
-    map.addSource('sat', SAT_SRC[this.src]);
+    // 高解析度螢幕（手機、Retina）用 256 的圖磚會糊：宣告成 128，MapLibre 就會抓高一級、一個圖磚像素對到一個實體像素附近
+    map.addSource('sat', { ...SAT_SRC[this.src], tileSize: (window.devicePixelRatio || 1) >= 1.5 ? 128 : 256 });
     // 國土測繪中心只涵蓋台灣：外圍（外海、離島以外）放一層 Esri 當底
     if (this.src === 'nlsc' && !map.getSource('sat-world')) map.addSource('sat-world', { ...SAT_SRC.esri, maxzoom: 9 });
     const before = map.getLayer('county') ? 'county' : undefined;
@@ -4191,6 +4192,7 @@ function initMap() {
     map.on(ev, e => { if (e.originalEvent && S.follow && !S.followPaused) unlockView(); });
   }
   map.on('zoomend', () => syncTerrain());
+  map.on('pitchend', () => syncTerrain());
   // 手指一碰地圖就切到自由視角：跟拍時每一格的 jumpTo 會中斷 MapLibre 的手勢，必須在手勢開始前就停下鏡頭
   const box = map.getCanvasContainer();
   const down = e => { if (e.type === 'pointerdown' && e.button > 0 && e.pointerType === 'mouse') return; S.touching = true; if (S.follow && !S.followPaused) unlockView(); };
@@ -4217,8 +4219,10 @@ function syncTerrain(force) {
   // 加上進出地形時重新編譯著色器，手機 GPU 會整個卡住（電腦可以放寬到更近）
   // 地景模式：電腦在省電畫質也開地形，而且可以拉得更近看山（手機仍要「高」畫質才開）
   const land = typeof Basemap !== 'undefined' && Basemap.land;
-  const [zOn, zOff] = COARSE ? [9.6, 10.4] : land ? [13, 14] : [11.5, 12.5];
-  const want = S.terrain && S.started && (!Quality.low || (land && !COARSE)) && !(S.follow && (COARSE || !S.followPaused)) && (terrainOn ? z < zOff : z < zOn);
+  // 手機在山區拉近、又斜看時（一次要畫幾十張地形加衛星圖磚）會整個卡住：手機門檻再拉遠一點，斜角太大也先關地形
+  const [zOn, zOff] = COARSE ? [8.8, 9.4] : land ? [13, 14] : [11.5, 12.5];
+  const steep = COARSE && map.getPitch() > (terrainOn ? 58 : 52);
+  const want = S.terrain && S.started && (!Quality.low || (land && !COARSE)) && !(S.follow && (COARSE || !S.followPaused)) && !steep && (terrainOn ? z < zOff : z < zOn);
   if (want === terrainOn && !force) return;
   terrainOn = want;
   try { map.setTerrain(want ? { source: 'dem', exaggeration: 1.5 } : null); } catch {}
@@ -4776,14 +4780,23 @@ function fixedShot(trip, pos, len, H) {
 /* 由攝影機位置與注視點（經緯度＋高度公尺）換算 MapLibre 的 center/zoom/pitch/bearing */
 function camFromTo(fl, fa, tl, ta, maxPitch) {
   const lat = tl[1] * Math.PI / 180, mx = 111320 * Math.cos(lat), my = 110570;
-  const dx = (tl[0] - fl[0]) * mx, dy = (tl[1] - fl[1]) * my, dz = fa - ta;
-  const dh = Math.hypot(dx, dy), D = Math.max(8, Math.hypot(dh, dz));
+  let dx = (tl[0] - fl[0]) * mx, dy = (tl[1] - fl[1]) * my;
+  const dz = fa - ta, dh = Math.hypot(dx, dy);
+  const cap = maxPitch || (COARSE ? 76 : 80); // 壓低最大俯仰角，遠方少載入很多圖磚
+  let pitch = Math.atan2(dh, Math.max(0.5, dz)) * DEG, center = tl, D = Math.hypot(dh, dz);
+  if (pitch > cap && dh > 0.5) {
+    // 俯仰角被限制時，保住鏡頭位置不動、改把注視點往鏡頭拉近（月台、車頭這種低機位才不會被抬到半空中）
+    const h = Math.max(1.5, dz), r = h * Math.tan(cap / DEG);
+    dx *= r / dh; dy *= r / dh; pitch = cap; D = Math.hypot(r, h);
+    center = [fl[0] + dx / mx, fl[1] + dy / my];
+  }
+  D = Math.max(8, D);
   const fov = (map.transform && map.transform.fov) || 36.87;
   const ctcd = 0.5 / Math.tan(fov / 2 * Math.PI / 180) * map.getCanvas().clientHeight;
   return {
-    center: { lng: tl[0], lat: tl[1] },
+    center: { lng: center[0], lat: center[1] },
     bearing: dh > 0.5 ? Math.atan2(dx, dy) * DEG : map.getBearing(),
-    pitch: Math.min(maxPitch || (COARSE ? 76 : 80), Math.atan2(dh, Math.max(0.5, dz)) * DEG), // 壓低最大俯仰角，遠方少載入很多圖磚
+    pitch: Math.min(cap, pitch),
     zoom: Math.min(21, Math.log2(40075016.686 * Math.cos(lat) * ctcd / (512 * D))),
   };
 }
