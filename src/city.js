@@ -300,6 +300,74 @@ const City = (() => {
     }
     return c;
   }
+  /* ---------- 森林 ----------
+     每 GRID 公尺一格（對齊世界座標），格子落在林地裡就種一棵（位置、大小、顏色依格子亂數），
+     手機每張圖磚最多 MAXT 棵。樹是低多邊形：一個六角錐樹冠，遠看就是一片顆粒感的林子 */
+  const OFF_TREES = /[?&]trees=0/.test(location.search);
+  const GRID = COARSE ? 22 : 18, MAXT = COARSE ? 2500 : 9000;
+  const LEAF = [[62, 102, 58], [74, 116, 62], [52, 90, 56], [86, 124, 70], [66, 98, 50]];
+  function* forest(woods, toLocal, T, gx, gy, RP, c, out) {
+    const size = T.size, polys = [];
+    for (const f of woods) {
+      const g = f.geometry; if (!g) continue;
+      const ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const pc of ps) {
+        const rings = pc.map(r => r.map(toLocal));
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of rings[0]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+        polys.push({ park: f.sourceLayer === 'park' || (f.layer && f.layer['source-layer'] === 'park') || !f.properties.class || f.properties.class === 'park', rings, x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(size, x1), y1: Math.min(size, y1) });
+      }
+    }
+    const nearRail = (x, y) => {
+      if (!RP) return false;
+      const a = RP.cell.get(Math.floor(x / RP.C) + ',' + Math.floor(y / RP.C)); if (!a) return false;
+      for (let i = 0; i < a.length; i += 2) if (Math.abs(a[i] - x) < 12 && Math.abs(a[i + 1] - y) < 12) return true;
+      return false;
+    };
+    // 林地太大時平均疏化（不是種滿前面幾排就停），整張圖磚的密度一致
+    let est = 0; for (const P of polys) est += Math.max(0, P.x1 - P.x0) * Math.max(0, P.y1 - P.y0) / (GRID * GRID) * (P.park ? 0.4 : 0.82);
+    const keep = Math.min(1, MAXT / Math.max(1, est * 0.6 * 4)); // 每格一叢約 4 棵
+    let n = 0, k = 0;
+    for (const P of polys) {
+      for (let wy = Math.ceil((P.y0 + gy) / GRID) * GRID; wy - gy < P.y1; wy += GRID) {
+        if ((++k & 15) === 0) yield;
+        for (let wx = Math.ceil((P.x0 + gx) / GRID) * GRID; wx - gx < P.x1; wx += GRID) {
+          const id = (Math.round(wx / GRID) * 73856093) ^ (Math.round(wy / GRID) * 19349663), r = hash32(id);
+          if (r < (P.park ? 0.6 : 0.18)) continue; // 林子裡留一點空隙；公園稀一點（多半是草地）
+          if (keep < 1 && hash32(id ^ 0x51ed) > keep) continue;
+          const x = wx - gx + (hash32(id ^ 0x9e37) - 0.5) * GRID * 0.8, y = wy - gy + (hash32(id ^ 0x85eb) - 0.5) * GRID * 0.8;
+          if (x < 0 || y < 0 || x >= size || y >= size) continue;
+          if (!inPoly(x, y, P.rings[0])) continue;
+          let hole = false; for (let h = 1; h < P.rings.length && !hole; h++) hole = inPoly(x, y, P.rings[h]);
+          if (hole || nearRail(x, y)) continue;
+          // 一叢：中間一棵大的，旁邊幾棵小一點
+          const m = 3 + Math.floor(hash32(id ^ 0x1b87) * 3), leaf = LEAF[Math.floor(r * 50) % LEAF.length];
+          for (let t = 0; t < m; t++) {
+            const rt = hash32(id ^ (t * 0x2c1b + 7)), a = rt * 6.283, d = t ? 3 + hash32(id ^ (t * 0x3d4d + 3)) * 4 : 0;
+            const tx = x + Math.cos(a) * d, ty = y + Math.sin(a) * d;
+            if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+            if (c.nv > 64000) { out.push(c); c = Chunk(); }
+            tree(c, tx, ty, (t ? 6 : 9) + rt * 6, (t ? 2.8 : 3.8) + hash32(id ^ 0x27d4 ^ t) * 2, leaf, rt);
+            n++;
+          }
+          if (n >= MAXT) return c;
+        }
+      }
+    }
+    return c;
+  }
+  function tree(c, x, y, h, rad, base, r) {
+    growV(c, 18); growI(c, 18);
+    const j = (r - 0.5) * 22, col = [base[0] + j, base[1] + j, base[2] + j * 0.6, 0].map(v => Math.max(0, Math.min(255, v)));
+    const dark = col.map((v, i) => i < 3 ? v * 0.72 : 0), z0 = h * 0.12, rot = r * 6.283;
+    // 樹冠：六角錐，下緣一圈；每個面各自的法向量（平面著色，低多邊形的樣子）
+    const ring = []; for (let i = 0; i < 6; i++) { const a = rot + i * Math.PI / 3; ring.push([x + Math.cos(a) * rad, y + Math.sin(a) * rad]); }
+    for (let i = 0; i < 6; i++) {
+      const p = ring[i], q = ring[(i + 1) % 6], mx = (p[0] + q[0]) / 2 - x, my = (p[1] + q[1]) / 2 - y, ml = Math.hypot(mx, my) || 1;
+      const sl = rad / (h - z0), nl = Math.hypot(1, sl), nx = mx / ml / nl, ny = my / ml / nl, nz = sl / nl;
+      const a = vert(c, p[0], p[1], z0, -2, 0, nx, ny, nz, dark), b = vert(c, q[0], q[1], z0, -2, 0, nx, ny, nz, dark), t = vert(c, x, y, h, -2, 0, nx, ny, nz, col);
+      c.idx[c.ni++] = a; c.idx[c.ni++] = b; c.idx[c.ni++] = t;
+    }
+  }
   function* buildTile(T) {
     const { z, x, y } = T, n = 2 ** z;
     const mx0 = x / n, my0 = y / n, latC = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
@@ -412,6 +480,14 @@ const City = (() => {
           c = viaduct(P, w, lay, T.size, c, out);
         }
       }
+    }
+    // 森林：林地範圍裡一叢一叢的樹（世界格線對齊，相鄰圖磚不會重複或錯開）
+    if (T.z >= 14 && !OFF_TREES) {
+      const woods = [];
+      try { T.tile.querySourceFeatures(woods, { sourceLayer: 'landcover', filter: ['in', ['get', 'class'], ['literal', ['wood', 'forest']]] }); } catch {}
+      try { T.tile.querySourceFeatures(woods, { sourceLayer: 'park' }); } catch {}
+      yield;
+      if (woods.length) c = yield* forest(woods, toLocal, T, gx, gy, RP, c, out);
     }
     if (c.ni) out.push(c);
     T.hb = hbIndex(HB, T.size);
