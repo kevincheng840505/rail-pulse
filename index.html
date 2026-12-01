@@ -5486,6 +5486,51 @@ const City = (() => {
     return 8 + r * 6;                                              // 廠房、倉庫、賣場
   }
 
+  /* ---------- OSM 沒畫到的建物 ----------
+     鄉鎮的房子 OSM 常常只畫了一兩成；Overture Maps 的開放建物資料（ODbL，含衛星影像辨識的房屋外框）
+     把不是 OSM 來源的那些另外存成 z13 圖磚（tools/buildings.py 產生 bld/13/x/y.bin），跟 OSM 的一起拉成 3D。 */
+  const EX = { idx: null, z: 13, q: 16384, files: new Map() };
+  function exIndex() {
+    if (EX.idx || EX.loading || q.get('bld') === '0') return;
+    EX.loading = fetch('bld/index.json', { cache: 'force-cache' }).then(r => r.ok ? r.json() : null)
+      .then(j => { EX.idx = new Set(((j && j.tiles) || []).map(([a, b]) => a + ',' + b)); if (j) { EX.z = j.z; EX.q = j.q; } })
+      .catch(() => { EX.idx = new Set(); });
+  }
+  // 圖磚要用的補充資料：null 表示沒有，'wait' 表示還在下載
+  function exFor(T) {
+    if (q.get('bld') === '0') return null;
+    if (!EX.idx) return 'wait';
+    const sh = T.z - EX.z; if (sh < 0) return null;
+    const ex = T.x >> sh, ey = T.y >> sh, key = ex + ',' + ey;
+    if (!EX.idx.has(key)) return null;
+    let F = EX.files.get(key);
+    if (!F) {
+      F = { state: 'wait', x: ex, y: ey, z: EX.z, q: EX.q, list: null, used: 0 }; EX.files.set(key, F);
+      fetch(`bld/${EX.z}/${ex}/${ey}.bin`, { cache: 'force-cache' }).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(async buf => {
+          let u = new Uint8Array(buf);
+          if (u[0] === 0x1f && u[1] === 0x8b) u = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+          F.list = decodeEx(u, ex * 7919 + ey * 104729); F.state = 'ok';
+        }).catch(() => { F.state = 'none'; });
+    }
+    F.used = frameNo;
+    return F.state === 'wait' ? 'wait' : F.state === 'ok' ? F : null;
+  }
+  // 格式：varint 棟數；每棟 varint 點數、高度（公寸，0 = 沒寫）、zigzag 差分座標（圖磚寬 = q）
+  function decodeEx(u, seed) {
+    let p = 0;
+    const uv = () => { let v = 0, m = 1, c; do { c = u[p++]; v += (c & 127) * m; m *= 128; } while (c & 128); return v; };
+    const sv = () => { const v = uv(); return v & 1 ? -(v + 1) / 2 : v / 2; };
+    const n = uv(), out = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = uv(), h = uv() / 10, c = new Float32Array(k * 2);
+      let x = 0, y = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let j = 0; j < k; j++) { x += sv(); y += sv(); c[j * 2] = x; c[j * 2 + 1] = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      out[i] = { c, h, bb: [x0, y0, x1, y1], id: (seed + i * 2654435761) | 0 };
+    }
+    return out;
+  }
+
   /* 建一張圖磚的網格（分段做，每段最多 budget 毫秒）。座標：圖磚西北角為原點，x 往東、y 往南，單位公尺 */
   function* buildTile(T) {
     const { z, x, y } = T, n = 2 ** z;
@@ -5502,25 +5547,47 @@ const City = (() => {
       const mxx = (lon + 180) / 360, sl = Math.sin(lat * Math.PI / 180), myy = 0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI);
       return [(mxx - mx0) / s, (myy - my0) / s];
     };
-    let k = 0;
-    for (const f of feats) {
-      if ((++k & 63) === 0) yield;
-      const pr = f.properties || {};
-      if (pr.hide_3d) continue;
-      const g = f.geometry; if (!g) continue;
-      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-      for (const poly of polys) {
-        const ring = poly[0]; if (!ring || ring.length < 4) continue;
-        // 地標的位置：藏起來
-        let clon = 0, clat = 0; for (let i = 0; i < ring.length - 1; i++) { clon += ring[i][0]; clat += ring[i][1]; } clon /= ring.length - 1; clat /= ring.length - 1;
-        if (hidden(clon, clat)) continue;
-        const P = []; for (let i = 0; i < ring.length - 1; i++) P.push(toLocal(ring[i]));
+    // 每棟：P（圖磚內公尺座標的外框）、id、h（0 表示沒寫高度）、b0
+    function* items() {
+      let k = 0;
+      for (const f of feats) {
+        if ((++k & 63) === 0) yield null;
+        const pr = f.properties || {};
+        if (pr.hide_3d) continue;
+        const g = f.geometry; if (!g) continue;
+        const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+        for (const poly of polys) {
+          const ring = poly[0]; if (!ring || ring.length < 4) continue;
+          // 地標的位置：藏起來
+          let clon = 0, clat = 0; for (let i = 0; i < ring.length - 1; i++) { clon += ring[i][0]; clat += ring[i][1]; } clon /= ring.length - 1; clat /= ring.length - 1;
+          if (hidden(clon, clat)) continue;
+          const P = []; for (let i = 0; i < ring.length - 1; i++) P.push(toLocal(ring[i]));
+          const id = typeof f.id === 'number' ? f.id : Math.round(clon * 1e5) * 31 + Math.round(clat * 1e5);
+          const h = +pr.render_height || 5, b0 = +pr.render_min_height || 0;
+          yield { P, id, h: h === 5 && b0 === 0 ? 0 : h, b0 };
+        }
+      }
+      // OSM 沒畫到的房子（Overture 開放建物資料補上，見 bld/）：只取外框碰到這張圖磚的
+      const X = T.extra; if (!X) return;
+      const sh = T.z - X.z, bx0 = (x - (X.x << sh)) * X.q / 2 ** sh, by0 = (y - (X.y << sh)) * X.q / 2 ** sh, bw = X.q / 2 ** sh;
+      const k2m = 1 / (2 ** X.z) / X.q / s, ox = (X.x / 2 ** X.z - mx0) / s, oy = (X.y / 2 ** X.z - my0) / s;
+      for (let i = 0; i < X.list.length; i++) {
+        if ((i & 255) === 255) yield null;
+        const B = X.list[i], bb = B.bb;
+        if (bb[2] < bx0 || bb[0] > bx0 + bw || bb[3] < by0 || bb[1] > by0 + bw) continue;
+        const c = B.c, P = [];
+        for (let j = 0; j < c.length; j += 2) P.push([ox + c[j] * k2m, oy + c[j + 1] * k2m]);
+        yield { P, id: B.id, h: B.h, b0: 0 };
+      }
+    }
+    for (const it of items()) {
+      if (!it) { yield; continue; }
+      const { P, id, b0 } = it; let h = it.h;
+      {
         let area = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; } area = Math.abs(area) / 2;
         if (area < 4) continue;
-        const id = typeof f.id === 'number' ? f.id : Math.round(clon * 1e5) * 31 + Math.round(clat * 1e5);
         const r = hash32(id | 0), r2 = hash32((id | 0) ^ 0x5bd1e995);
-        let h = +pr.render_height || 5, b0 = +pr.render_min_height || 0;
-        if (h === 5 && b0 === 0) h = guessHeight(area, r);
+        if (!h) h = guessHeight(area, r);
         if (h - b0 < 0.5) continue;
         const tall = h >= 45, pal = tall ? TALL_RGB : WALL_RGB;
         const base = pal[Math.floor(r2 * pal.length) % pal.length];
@@ -5555,7 +5622,7 @@ const City = (() => {
       return { vb, ib, n: c.ni };
     });
   }
-  function drop(T) { if (gl && T.chunks) for (const c of T.chunks) { gl.deleteBuffer(c.vb); gl.deleteBuffer(c.ib); } tiles.delete(T.key); }
+  function drop(T) { T.extra = null; if (gl && T.chunks) for (const c of T.chunks) { gl.deleteBuffer(c.vb); gl.deleteBuffer(c.ib); } tiles.delete(T.key); }
 
   // 背景工作：一次做幾毫秒，把等待中的圖磚網格建好
   let job = null;
@@ -5563,21 +5630,26 @@ const City = (() => {
     timer = 0;
     // 平常每次只做幾毫秒；巡航換景（畫面全黑）時可以多做一點，淡入時建築才已經長好
     const t0 = performance.now(), budget = City.rush ? 60 : COARSE ? 5 : 8;
+    let waits = 0;
     while (performance.now() - t0 < budget) {
       if (!job) {
         const T = queue.shift(); if (!T) return;
         if (!tiles.has(T.key) || T.chunks) continue;
+        const X = exFor(T);
+        // 補充建物還在下載：先排到後面；整個佇列都在等就晚點再來
+        if (X === 'wait' && performance.now() - T.t0 < 8000) { queue.push(T); if (++waits >= queue.length) break; continue; }
+        T.extra = X === 'wait' ? null : X;
         job = { T, it: buildTile(T), t: 0 };
       }
       const ts = performance.now(), r = job.it.next(); job.t += performance.now() - ts;
-      if (r.done) { const T = job.T; T.ms = job.t; job = null; if (tiles.get(T.key) === T && gl) { T.chunks = upload(r.value || []); T.tile = null; if (map) map.triggerRepaint(); } }
+      if (r.done) { const T = job.T; T.ms = job.t; job = null; if (tiles.get(T.key) === T && gl) { T.chunks = upload(r.value || []); T.tile = null; T.extra = null; if (map) map.triggerRepaint(); } }
     }
-    timer = setTimeout(work, 16);
+    timer = setTimeout(work, waits ? 120 : 16);
   }
   function want(tile) {
     const { z, x, y, key } = tile.tileID.canonical;
     let T = tiles.get(key);
-    if (!T) { T = { key, z, x, y, tile, chunks: null, used: frameNo }; tiles.set(key, T); queue.push(T); if (!timer) timer = setTimeout(work, 0); }
+    if (!T) { T = { key, z, x, y, tile, chunks: null, used: frameNo, t0: performance.now() }; tiles.set(key, T); queue.push(T); if (!timer) timer = setTimeout(work, 0); }
     T.used = frameNo;
     return T;
   }
@@ -5586,6 +5658,7 @@ const City = (() => {
     if (tiles.size < (COARSE ? 40 : 90)) return;
     const list = [...tiles.values()].filter(T => T.used < frameNo - 30).sort((a, b) => a.used - b.used);
     for (const T of list.slice(0, tiles.size - (COARSE ? 30 : 70))) drop(T);
+    if (EX.files.size > 16) for (const [k, F] of EX.files) if (F.state !== 'wait' && F.used < frameNo - 300) EX.files.delete(k);
   }
 
   /* ---------- 狀態 ---------- */
@@ -5711,6 +5784,7 @@ const City = (() => {
 
   function init() {
     if (!map || off) return;
+    exIndex();
     const add = () => {
       if (map.getLayer('city-bld')) return;
       try { map.addLayer(layer, map.getLayer('city3d') ? 'city3d' : undefined); } catch (e) { console.warn('城市圖層加入失敗', e); return; }

@@ -17,7 +17,7 @@
 - 沿線景點字幕：跟拍的列車經過約 55 處景點（龜山島、多良車站、伯朗大道、台北 101⋯）或跨越北回歸線時，畫面上方淡入一行介紹
 - 營運快訊跑馬燈：每 5 分鐘讀取台鐵、高鐵與各捷運的營運通阻，有停駛、延誤等狀況時才在畫面上方出現；網址加 `?alertdemo` 可預覽樣式。兩者都能在 ⚙ 關閉，隱藏介面時仍會顯示
 - 畫質（⚙ 設定）：預設「省電」，動畫手機每秒 30 格、電腦 60 格、像素比 1、不畫地形與山影、背景車廂列數減半、不畫建築立面與月台旅客；想看完整效果可改成「高」（不限幀率）。開場畫面後面只畫平面地圖；分頁切到背景時暫停讀取 TDX，回到前景再補讀
-- 真實城市：整座城市用 OpenStreetMap 的建物外框依高度拉成 3D（實心、有磁磚、水泥、玻璃帷幕等外牆顏色），窗戶由著色器一層層畫出來，入夜後隨機亮燈、深夜慢慢熄、偶爾有幾扇開開關關；遠處窗格自動合併，不會閃爍。OSM 沒寫高度的建築依佔地面積推估樓層。跟拍列車時，列車與鏡頭之間的大樓會變半透明。⚙ 地圖切到「真實」（衛星影像）時建築也疊在照片上。網址加 `?city=0` 可以關掉
+- 真實城市：整座城市用 OpenStreetMap 的建物外框依高度拉成 3D（實心、有磁磚、水泥、玻璃帷幕等外牆顏色），窗戶由著色器一層層畫出來，入夜後隨機亮燈、深夜慢慢熄、偶爾有幾扇開開關關；遠處窗格自動合併，不會閃爍。鄉鎮裡 OSM 還沒畫到的房子用 Overture Maps 的開放建物資料補齊（全台本島）。OSM 沒寫高度的建築依佔地面積推估樓層。跟拍列車時，畫面上擋在列車前面的建築會變半透明。⚙ 地圖切到「真實」（衛星影像）時建築也疊在照片上。網址加 `?city=0` 可以關掉
 - 地標精模：台北 101、高雄 85 大樓、淡江大橋、高雄流行音樂中心（海音館、音浪塔、珊瑚礁群）、大港橋用 Blender 做成精細模型，放在 OSM 標示的真實位置，夜裡樓板線、橋燈與鋼纜會亮
 - 城市巡航（C 鍵或「巡航」按鈕）：鏡頭慢慢繞著台北信義區、淡江大橋、台北車站、高雄港、85 大樓、高鐵台中站等 10 個地方飛，換景時淡出淡入，左下角打上地名字卡（毛玻璃面板：經緯度與時間、地名、所在的區，以及依白天、黃昏、夜晚不同的一句短句，底下一條細線倒數這一站還剩多久）。漫遊時大約每四次也會穿插一段；網址加 `?cruise=1` 開頁就直接巡航（直播用），`?cruise=0` 關閉
 - 快捷鍵：R 漫遊、C 城市巡航、V 視角、M 播放／暫停音樂、F 隱藏介面（連地圖文字一起收起來）、Esc 離開
@@ -28,7 +28,7 @@
 - **讀不到 TDX 時**：依各營運單位班型推估時刻（班表推估），台鐵誤點為模擬值，三分鐘後自動重試。
 - 縣市底圖來自 [taiwan-atlas](https://www.npmjs.com/package/taiwan-atlas)（內政部資料）。
 - 軌道線形與車站位置來自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（ODbL），由 GitHub Actions（`.github/workflows/rail-data.yml`）每月執行 `tools/fetch_rail.py` 下載並轉成 `data/rail.json`。找不到合理軌道的區間會改畫站間直線。
-- 建物外框與高度來自 OpenStreetMap（經 OpenFreeMap 向量圖磚，ODbL）；地標的位置、高度與外框取自 OpenStreetMap（經 [Overture Maps](https://overturemaps.org/) 2026-11-18 版，ODbL），造型依公開照片簡化自製。
+- 建物外框與高度來自 OpenStreetMap（經 OpenFreeMap 向量圖磚，ODbL）；OSM 還沒畫到的房子用 [Overture Maps](https://overturemaps.org/) 2026-11-18 版的開放建物資料補上（非 OSM 來源，含 Google／Microsoft 衛星影像辨識外框，ODbL，`tools/buildings.py` 產生 `bld/`，網址加 `?bld=0` 可關掉）；地標的位置、高度與外框取自 OpenStreetMap（經 [Overture Maps](https://overturemaps.org/) 2026-11-18 版，ODbL），造型依公開照片簡化自製。
 - 地圖：[MapLibre GL JS](https://maplibre.org/)，向量圖磚 [OpenFreeMap](https://openfreemap.org/)，地形高程 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)（AWS Open Data）。
 
 ## 內建 TDX（GitHub Actions 定時抓資料）
