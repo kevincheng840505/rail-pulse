@@ -5687,7 +5687,13 @@ const City = (() => {
     const i2 = vert(c, cc[0], cc[1], cc[2], -2, 0, n[0], n[1], n[2], col), i3 = vert(c, d[0], d[1], d[2], -2, 0, n[0], n[1], n[2], col);
     c.idx.set([i0, i1, i2, i0, i2, i3], c.ni); c.ni += 6;
   }
-  function viaduct(P, w, lay, size, c, out) {
+  function viaduct(P0, w, lay, size, c, out) {
+    // 長線段切成 10 m 以內的小段，橋面高度才會跟引道坡度、橋墩一致（兩點的長橋不會整段貼地）
+    const P = [P0[0]];
+    for (let i = 1; i < P0.length; i++) {
+      const a = P0[i - 1], b = P0[i], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10);
+      for (let j = 1; j <= m; j++) P.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]);
+    }
     const n = P.length, cum = [0];
     for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
     const len = cum[n - 1]; if (len < 15) return c;
