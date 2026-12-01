@@ -88,10 +88,27 @@
   "models": [
    "lm-tnn",
    "lm-khh",
-   "lm-tocjy"
+   "lm-tocjy",
+   "lm-beimen",
+   "lm-npmsb",
+   "lm-heels",
+   "lm-tnam2",
+   "lm-hayashi",
+   "lm-anping",
+   "lm-eternal",
+   "lm-formosa",
+   "lm-kec",
+   "lm-pier2",
+   "lm-dream",
+   "lm-csc",
+   "lm-cijin",
+   "lm-fgs",
+   "lm-xiadan",
+   "lm-dapeng",
+   "lm-nmmba"
   ],
-  "tris": 3770,
-  "bytes": 29822
+  "tris": 21925,
+  "bytes": 182684
  },
  "people": {
   "models": [

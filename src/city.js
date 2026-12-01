@@ -85,6 +85,23 @@ const City = (() => {
     { id: 'lm-cien', name: '日月潭慈恩塔', ll: [120.9206, 23.8412], g: 'lm-c', hide: [[120.9206, 23.8412, 12]] },
     { id: 'lm-xiluo', name: '西螺大橋', ll: [120.46111, 23.813714], g: 'lm-c', hide: [], far: 6 },
     { id: 'lm-beigang', name: '北港朝天宮', ll: [120.30394, 23.567593], g: 'lm-c', hide: [[120.30394, 23.567593, 40]] },
+    { id: 'lm-beimen', name: '阿里山林鐵北門車站', ll: [120.454663, 23.487623], g: 'lm-s', hide: [[120.454663, 23.487623, 13]] },
+    { id: 'lm-npmsb', name: '故宮南院', ll: [120.292296, 23.473647], g: 'lm-s', hide: [[120.292748, 23.473056, 75], [120.292296, 23.473647, 75], [120.291844, 23.474238, 75]] },
+    { id: 'lm-heels', name: '高跟鞋教堂', ll: [120.148773, 23.377807], g: 'lm-s', hide: [[120.148773, 23.377807, 14]] },
+    { id: 'lm-tnam2', name: '台南市美術館二館', ll: [120.201545, 22.990479], g: 'lm-s', hide: [[120.201545, 22.990479, 72]] },
+    { id: 'lm-hayashi', name: '林百貨', ll: [120.202529, 22.99173], g: 'lm-s', hide: [[120.202529, 22.99173, 15]] },
+    { id: 'lm-anping', name: '安平古堡', ll: [120.160918, 23.001541], g: 'lm-s', hide: [[120.160918, 23.001541, 48], [120.160161, 23.001304, 14]] },
+    { id: 'lm-eternal', name: '億載金城', ll: [120.158919, 22.987628], g: 'lm-s', hide: [[120.158919, 22.987628, 60]] },
+    { id: 'lm-formosa', name: '美麗島站', ll: [120.302, 22.6314], g: 'lm-s', hide: [] },
+    { id: 'lm-kec', name: '高雄展覽館', ll: [120.298403, 22.607822], g: 'lm-s', hide: [[120.297852, 22.607642, 75], [120.298403, 22.607822, 75], [120.298954, 22.608002, 75]] },
+    { id: 'lm-pier2', name: '駁二藝術特區', ll: [120.2828, 22.6203], g: 'lm-s', hide: [[120.282441, 22.620157, 40], [120.284222, 22.620181, 36], [120.281881, 22.621023, 36], [120.284398, 22.620506, 34], [120.283389, 22.620266, 34], [120.283529, 22.620539, 34]] },
+    { id: 'lm-dream', name: '夢時代摩天輪', ll: [120.307266, 22.594776], g: 'lm-s', hide: [] },
+    { id: 'lm-csc', name: '中鋼集團總部大樓', ll: [120.301964, 22.604924], g: 'lm-s', hide: [[120.301964, 22.604924, 32]] },
+    { id: 'lm-cijin', name: '旗津燈塔', ll: [120.26598, 22.61398], g: 'lm-s', hide: [[120.26598, 22.61398, 10]] },
+    { id: 'lm-fgs', name: '佛光山佛陀紀念館', ll: [120.4423, 22.7565], g: 'lm-s', hide: [[120.440291, 22.757385, 70], [120.439222, 22.757789, 55], [120.445432, 22.755627, 50], [120.443193, 22.755888, 40], [120.443631, 22.756707, 40], [120.442, 22.756282, 40], [120.444386, 22.755494, 40], [120.442438, 22.757101, 40], [120.444824, 22.756313, 40]], far: 6 },
+    { id: 'lm-xiadan', name: '下淡水溪舊鐵橋', ll: [120.434292, 22.66156], g: 'lm-s', hide: [], far: 6 },
+    { id: 'lm-dapeng', name: '大鵬灣跨海大橋', ll: [120.455605, 22.448458], g: 'lm-s', hide: [], far: 6 },
+    { id: 'lm-nmmba', name: '國立海洋生物博物館', ll: [120.696867, 22.045864], g: 'lm-s', hide: [[120.696508, 22.047992, 70], [120.696867, 22.045864, 58], [120.696506, 22.046887, 50]] },
   ];
   const HIDE = LANDMARKS.flatMap(L => L.hide);
   function hidden(lon, lat) {
@@ -793,8 +810,8 @@ const City = (() => {
   const LM_MESH = new Map(); // id + 日夜 → 上傳好的網格
   const LM_FIXED = { frame: '#3C4650', spire: '#B9C1C8', beacon: '#FF3B30', ruyi: '#C9A14A', deck: '#8C9298', pier: '#B8BCC0', rail: '#D8DCDF', hexf: '#E9EDF0' };
   function lmColor(L, night) {
-    const glassOf = { 'lm-tcnew': '#6F8DA0', 'lm-cityhall': '#5E7F96', 'lm-ntmofa': '#6E8FA6', 'lm-lihpao': '#6F8DA0', 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33', 'lm-nanshan': '#7E95A6', 'lm-klgport': '#6E8FA6', 'lm-tcg': '#5E7487', 'lm-hln': '#6F8DA0', 'lm-agora': '#5C7A86', 'lm-dome': '#3E4C58', 'lm-tpac': '#4A5560', 'lm-miramar': '#4E6478', 'lm-banqiao': '#5E7C94' }[L.id] || '#6F8599';
-    const tileOf = { 'lm-luce': '#C9A44A', 'lm-buddha': '#45413D', 'lm-lukang': '#B8562E', 'lm-beigang': '#B8562E', 'lm-cien': '#C08A35', 'lm-shengxing': '#3A3A3C', 'lm-jiji': '#33363A', 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E', 'lm-tpe': '#7A5A3E', 'lm-ttt': '#4A4F55', 'lm-khh': '#5F9157', 'lm-agora': '#4F7D48', 'lm-npm': '#3F6B57', 'lm-hsinchu': '#4F6A6A', 'lm-eastgate': '#5A524B', 'lm-guishan': '#4C6E44', 'lm-jiufen': '#4A4440', 'lm-yilan': '#6A6E72' }[L.id] || '#6B6B6B';
+    const glassOf = { 'lm-heels': '#4E86B8', 'lm-formosa': '#6FA0B8', 'lm-npmsb': '#5E7487', 'lm-kec': '#5E7F96', 'lm-nmmba': '#6F8DA0', 'lm-tnam2': '#6E8FA6', 'lm-tcnew': '#6F8DA0', 'lm-cityhall': '#5E7F96', 'lm-ntmofa': '#6E8FA6', 'lm-lihpao': '#6F8DA0', 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33', 'lm-nanshan': '#7E95A6', 'lm-klgport': '#6E8FA6', 'lm-tcg': '#5E7487', 'lm-hln': '#6F8DA0', 'lm-agora': '#5C7A86', 'lm-dome': '#3E4C58', 'lm-tpac': '#4A5560', 'lm-miramar': '#4E6478', 'lm-banqiao': '#5E7C94' }[L.id] || '#6F8599';
+    const tileOf = { 'lm-eternal': '#5F8A55', 'lm-fgs': '#7A5A34', 'lm-nmmba': '#2E6E9E', 'lm-beimen': '#3A3A3C', 'lm-pier2': '#6A6E72', 'lm-hayashi': '#3A3A3C', 'lm-luce': '#C9A44A', 'lm-buddha': '#45413D', 'lm-lukang': '#B8562E', 'lm-beigang': '#B8562E', 'lm-cien': '#C08A35', 'lm-shengxing': '#3A3A3C', 'lm-jiji': '#33363A', 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E', 'lm-tpe': '#7A5A3E', 'lm-ttt': '#4A4F55', 'lm-khh': '#5F9157', 'lm-agora': '#4F7D48', 'lm-npm': '#3F6B57', 'lm-hsinchu': '#4F6A6A', 'lm-eastgate': '#5A524B', 'lm-guishan': '#4C6E44', 'lm-jiufen': '#4A4440', 'lm-yilan': '#6A6E72' }[L.id] || '#6B6B6B';
     // 古蹟、紀念建築晚上打投射燈：牆面亮一點
     const flood = (hex, k) => night ? mcol(mixHex(hex, '#1A1E24', 0.45), k) : mcol(hex);
     return role => {
