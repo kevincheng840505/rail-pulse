@@ -821,6 +821,15 @@ function updatePositions() {
    - 一列停站、另一列同方向開過去（待避、會車）：停著的那列慢慢移到旁邊的待避線上，開過去之後再移回來 */
 const SIDING = 0.0048; // 待避線離本線的距離（公里）
 let untangleAt = 0;
+const NODE_REF = new Map(); // 每個車站第一次看到的列車方向，用來分上下行
+// 離最近的停靠站多遠（公里）：前一個停靠站（剛開出）或下一個停靠站（快進站），超過 r 就回傳 null
+function stopNear(t, pos, r) {
+  if (pos.atStation) return { i: pos.seg, d: 0 };
+  let best = null;
+  for (let j = pos.seg; j >= 0; j--) { if (t.times[j].stop) { const d = pos.km - t.cum[j]; if (d < r) best = { i: j, d }; break; } if (pos.km - t.cum[j] > r) break; }
+  for (let j = pos.seg + 1; j < t.nodes.length; j++) { if (t.times[j].stop) { const d = t.cum[j] - pos.km; if (d < r && (!best || d < best.d)) best = { i: j, d }; break; } if (t.cum[j] - pos.km > r) break; }
+  return best;
+}
 function untangle(list) {
   const now = performance.now(), dt = Math.min(1, (now - (untangleAt || now)) / 1000); untangleAt = now;
   const cell = new Map(), C = 0.5;
@@ -845,33 +854,38 @@ function untangle(list) {
     });
   }
   const live = drop.size ? list.filter(p => !drop.has(p)) : list;
-  // 2. 停站的列車分配股道：同一站、同方向停著好幾列，或有同方向的車在 1.5 公里內開過來／開出去，
-  //    停著的車各自移到一條待避線（1、2、3…），本線留給開過去的車。已經分到的股道不換（車子不會在站裡左右跳），
-  //    新停進來的拿最小的空股道。
-  const slotOf = new Map();
+  // 2. 台鐵、高鐵：進站前從本線轉進月台股道，開出後再轉回本線（車站配置見 scene.js 的 stationLayout）。
+  //    同一站、同方向同時有好幾列在站內時各分一條月台股道；已經分到的不換，新進站的拿最小的空股道
+  const APP = 0.6, groups = new Map();
   for (const p of live) {
-    if (!p.pos.atStation) continue;
-    let busy = false;
-    const mates = [];
-    around(p, q => {
-      if (q.trip.sys !== p.trip.sys || !sameWay(p, q)) return;
-      const d = dist(p, q);
-      if (q.pos.atStation && d < 0.45) { busy = true; mates.push(q); }
-      else if (!q.pos.atStation && d < 1.5) busy = true;
-    });
-    if (!busy) continue;
-    const taken = new Set(mates.map(q => slotOf.get(q.trip) ?? q.trip._slot).filter(v => v));
-    let sl = p.trip._slot;
-    if (!sl || taken.has(sl)) { sl = 1; while (taken.has(sl)) sl++; }
-    slotOf.set(p.trip, sl);
+    const t = p.trip; t._stopAt = null;
+    if (t.sys !== 'TRA' && t.sys !== 'THSR') continue;
+    const st = stopNear(t, p.pos, APP); if (!st) continue;
+    const node = t.nodes[st.i], ref = NODE_REF.get(node.id) ?? (NODE_REF.set(node.id, p.pos.heading), p.pos.heading);
+    let dh = Math.abs(p.pos.heading - ref) % (2 * Math.PI); if (dh > Math.PI) dh = 2 * Math.PI - dh;
+    const key = node.id + '|' + t.sys + '|' + (dh < Math.PI / 2 ? 1 : 0);
+    t._stopAt = { node, d: st.d, key, kS: t.cum[st.i] };
+    let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(t);
+  }
+  for (const g of groups.values()) {
+    const n = Math.max(1, stationTracks(g[0]._stopAt.node, g[0])), used = new Set();
+    // 先保留已經分到股道的（車站相同才算），再分給新來的
+    for (const t of g) if (t._slotKey === t._stopAt.key && t._slot && !used.has(t._slot) && t._slot <= n) used.add(t._slot); else t._slotKey = null;
+    for (const t of g) {
+      if (t._slotKey === t._stopAt.key) continue;
+      let sl = 1; while (used.has(sl) && sl < n) sl++;
+      used.add(sl); t._slot = sl; t._slotKey = t._stopAt.key;
+    }
   }
   for (const p of live) {
-    const t = p.trip, sl = slotOf.get(t) || 0;
-    t._slot = sl;
-    const cur = t._sid || 0, tgt = Math.min(sl, 3) * SIDING;
-    // 換股道大約 3 秒換完一條
-    t._sid = tgt > cur ? Math.min(tgt, cur + SIDING * dt / 3) : Math.max(tgt, cur - SIDING * dt / 3);
+    const t = p.trip;
+    if (!t._stopAt) { t._sid = 0; t._slot = 0; t._slotKey = null; continue; }
+    // 跟 scene.js 的 platformTrack 同一條轉轍曲線：月台前後 120 m 從本線轉過去
+    const Lay = stationLayout(t._stopAt.node, t), kS = t._stopAt.kS, len = trainLength(t), km = p.pos.km;
+    const u = Math.min(1, Math.max(0, Math.min((km - (kS - len - 0.136)) / 0.12, (kS + 0.136 - km) / 0.12))), sm = u * u * (3 - 2 * u);
+    t._sid = (Lay.T[Math.min(t._slot, Lay.n)] - Lay.T[0]) * sm;
   }
+  void dt;
   return live;
 }
 let lastCars = 0, lastDots = 0, bgLights = [];
@@ -1055,8 +1069,14 @@ function fixedShot(trip, pos, len, H) {
     let km = trip.cum[Math.min(j, trip.cum.length - 1)];
     if (km - pos.km > 1.2) km = pos.km + 0.5;
     // 站在月台上、車頭停的地方再往前一點，往列車來的方向看
-    const k = km + 0.02;
-    return { trip, view: S.view, km: k, pass: len + 0.08, pt: at(k, side * 6.5 * M), z: elevAt(trip, k) + 2.6 };
+    // 位置：這列車會停的那座月台中間（車站配置見 stationLayout；離站太遠時退回路邊 6.5 m）
+    const k = km + 0.02, node = trip.nodes[Math.min(j, trip.nodes.length - 1)];
+    let pt = at(k, side * 6.5 * M);
+    if (km - pos.km <= 1.2 && node) {
+      const Lay = stationLayout(node, trip), q = Lay.P[Math.max(0, Math.min(Lay.P.length, trip._slot || 1) - 1)], f = railFrame(trip, k), mid = (q[0] + q[1]) / 2 * side;
+      pt = { x: f.x + f.nx * mid, y: f.y + f.ny * mid };
+    }
+    return { trip, view: S.view, km: k, pass: len + 0.08, pt, z: elevAt(trip, k) + 2.6 };
   }
   if (S.view === 'rooftop') {
     // 前方 250 公尺附近，軌道兩側 25～70 公尺內最高的屋頂；沒有樓就站在 35 公尺高的地方

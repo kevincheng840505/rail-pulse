@@ -394,6 +394,29 @@ const PLATFORM = {
   MRT:  { h: 1.0,  w: 4.5, roof: '#CBD2D8', accent: null },
 };
 function platformSpec(trip) { return trip.sys === 'THSR' ? PLATFORM.THSR : trip.sys === 'TRA' ? PLATFORM.TRA : trip.sys === 'LRT' || /輕軌/.test(trip.type) ? PLATFORM.LRT : PLATFORM.MRT; }
+/* 車站的股道配置（台鐵、高鐵）：從中線往外是 本線（通過的車走）→ 月台股道 1 → 月台 → 月台股道 2 → 月台…
+   停站的車一定開進月台股道，月台兩邊都有車可以停（島式月台）；本線留給不停站、開過去的車。
+   大站（轉乘站、樞紐、下面名單）每個方向 2 條月台股道，小站 1 條。捷運、輕軌維持月台直接在本線旁 */
+const BIG_TRA = new Set(['基隆', '八堵', '七堵', '汐止', '南港', '松山', '臺北', '台北', '萬華', '板橋', '樹林', '鶯歌', '桃園', '中壢', '埔心', '湖口', '新竹', '竹北', '竹南', '苗栗', '豐原', '臺中', '台中', '新烏日', '成功', '彰化', '員林', '二水', '斗六', '嘉義', '新營', '善化', '臺南', '台南', '新左營', '左營', '高雄', '鳳山', '屏東', '潮州', '枋寮', '臺東', '台東', '知本', '玉里', '花蓮', '新城', '蘇澳新', '羅東', '宜蘭', '頭城', '福隆', '瑞芳', '岡山', '沙鹿', '大甲', '後龍', '追分', '三義']);
+const SLOT_GAP = 4.8; // 本線到第一條月台股道（公尺）
+function stationTracks(node, trip) {
+  if (trip.sys === 'THSR') return 1;
+  if (trip.sys !== 'TRA') return 0;
+  return BIG_TRA.has(node.name) || isHub(node) ? 2 : 1;
+}
+// 這個方向的股道與月台離中線多遠（公里）：T[0] 是本線，T[k] 是第 k 條月台股道，P[k-1] = [內緣, 外緣] 是它外側的月台
+function stationLayout(node, trip) {
+  const w = (trip.sys === 'THSR' ? 3.38 : trip.sys === 'TRA' ? 3.0 : liveryOf(trip).w) * EX, o0 = Math.abs(trip._side != null ? trip._side : sideOffset(trip)) * 1000, pw = platformSpec(trip).w;
+  const n = stationTracks(node, trip), T = [o0], P = [];
+  if (!n) { P.push([o0 + w / 2 + 0.25, o0 + w / 2 + 0.25 + pw]); return { n, T: T.map(v => v / 1000), P: P.map(q => q.map(v => v / 1000)) }; }
+  let t = o0 + SLOT_GAP;
+  for (let k = 1; k <= n; k++) {
+    T.push(t);
+    const a = t + w / 2 + 0.3, b = a + pw; P.push([a, b]);
+    t = b + 0.3 + w / 2;
+  }
+  return { n, T: T.map(v => v / 1000), P: P.map(q => q.map(v => v / 1000)) };
+}
 // 每座車站每個系統（或每條捷運線）挑一班停靠的列車當作畫月台的基準
 const REPS = new Map();
 function stationReps(node) {
@@ -408,14 +431,27 @@ function stationReps(node) {
   REPS.set(key, v); return v;
 }
 // 月台的幾何：s 是哪一側（與基準列車同向的那側為 sg）
-function platformGeom(node, trip, idx, s) {
-  const L = liveryOf(trip), spec = platformSpec(trip), len = trainLength(trip), kS = trip.cum[idx];
-  const o = Math.abs(sideOffset(trip)), sg = Math.sign(sideOffset(trip)) || 1, w = L.w * EX / 1000;
+function platformGeom(node, trip, idx, s, k = 1) {
+  const spec = platformSpec(trip), len = trainLength(trip), kS = trip.cum[idx];
+  const sg = Math.sign(sideOffset(trip)) || 1, Lay = stationLayout(node, trip), Pk = Lay.P[Math.min(k, Lay.P.length) - 1];
   const same = s === sg, [ka, kb] = same ? [kS - len - 0.006, kS + 0.006] : [kS - 0.006, kS + len + 0.006];
-  const inner = o + w / 2 + 0.00025, pw = spec.w / 1000, outer = inner + pw;
+  const inner = Pk[0], pw = Pk[1] - Pk[0], outer = Pk[1];
   const at = (k, lat) => { const f = railFrame(trip, k); return [f.x + f.nx * s * lat, f.y + f.ny * s * lat]; };
   const stairs = [0.35, 0.65].map(u => ka + (kb - ka) * u);
-  return { spec, kS, ka, kb, inner, pw, outer, same, sg, at, stairs, e: elevAt(trip, kS), base: elevAt(trip, kS) + spec.h };
+  return { spec, kS, ka, kb, inner, pw, outer, same, sg, at, stairs, e: elevAt(trip, kS), base: elevAt(trip, kS) + spec.h, Lay };
+}
+function platformTrack(trip, G, s, pk, P, mb, O) {
+  const g = (trip.sys === 'THSR' ? 0.72 : 0.54) * EX, T0 = G.Lay.T[0], Tk = G.Lay.T[pk], ramp = 0.12;
+  const k0 = G.ka - 0.01 - ramp, k1 = G.kb + 0.01 + ramp, e = G.e;
+  const ballast = mcol(mixHex('#8A847A', P.land, 0.25)), railSide = mcol('#5E6368'), railTop = mcol('#C2C7CC'), sleeper = mcol(mixHex('#B3AFA6', P.land, 0.2));
+  const sm = t => t * t * (3 - 2 * t), out = [];
+  for (let k = k0; k <= k1 + 1e-9; k += 0.005) {
+    const u = Math.min(1, (k - k0) / ramp, (k1 - k) / ramp), lat = (T0 + (Tk - T0) * sm(Math.max(0, u))) * s, f = railFrame(trip, k);
+    out.push([(f.x + f.nx * lat - O.x) * 1000, (f.y + f.ny * lat - O.y) * 1000, f.nx, f.ny, elevAt(trip, k)]);
+  }
+  loftPath(mb, out, [[-g - 1.5, -0.02], [g + 1.5, -0.02], [g + 1.0, 0.14], [-g - 1.0, 0.14]], () => ballast, false);
+  for (const rs of [-1, 1]) loftPath(mb, out, [[rs * g - 0.035, 0.18], [rs * g + 0.035, 0.18], [rs * g + 0.035, 0.3], [rs * g - 0.035, 0.3]], (i, j) => j === 2 ? railTop : railSide, false);
+  for (let i = 0; i < out.length; i += 1) { const [x, y, nx, ny, ez] = out[i]; for (let q = 0; q < 8; q += 2) slab(mb, x + ny * q * 0.6, y - nx * q * 0.6, ez + 0.12, nx, ny, g + 0.42, 0.13, 0.1, sleeper); }
 }
 function stationFeatures(node, trip, idx, P, mb, seen, O) {
   const spec = platformSpec(trip), sg = Math.sign(sideOffset(trip)) || 1, hub = isHub(node);
@@ -423,8 +459,11 @@ function stationFeatures(node, trip, idx, P, mb, seen, O) {
   const roof = mcol(mixHex(spec.roof, P.bld, 0.15)), yellow = mcol('#E8C547'), metal = mcol('#7A8288'), rail = mcol('#8A9096'), dark = mcol('#2E3338');
   const pt = (k, lat, s) => { const f = railFrame(trip, k); return [(f.x + f.nx * s * lat - O.x) * 1000, (f.y + f.ny * s * lat - O.y) * 1000]; };
   const path = (ka, kb, e, st = 0.005) => { const n = Math.max(1, Math.ceil((kb - ka) / st)), out = []; for (let i = 0; i <= n; i++) { const f = railFrame(trip, ka + (kb - ka) * i / n); out.push([(f.x - O.x) * 1000, (f.y - O.y) * 1000, f.nx, f.ny, e]); } return out; };
-  for (const s of [sg, -sg]) {
-    const G = platformGeom(node, trip, idx, s), { ka, kb, e } = G, H = spec.h, I = G.inner * 1000 * s, U = G.outer * 1000 * s, bz = e > 0 ? -0.6 : -e;
+  const NP = Math.max(1, stationTracks(node, trip));
+  for (const s of [sg, -sg]) for (let pk = 1; pk <= NP; pk++) {
+    const G = platformGeom(node, trip, idx, s, pk), { ka, kb, e } = G, H = spec.h, I = G.inner * 1000 * s, U = G.outer * 1000 * s, bz = e > 0 ? -0.6 : -e;
+    // 月台股道：從本線分出來（前後各 120 m 的轉轍段），沿著月台，再併回本線
+    if (pk <= G.Lay.n) platformTrack(trip, G, s, pk, P, mb, O);
     const m = v => v * s; // 往月台外側為正
     // 月台：側面、月台邊的白線與黃色導盲磚、主要地坪，邊緣倒角
     const sec = [[I, bz], [I, H - 0.12], [I + m(0.06), H], [I + m(0.3), H], [I + m(0.6), H], [U - m(0.08), H], [U, H - 0.1], [U, bz]];
