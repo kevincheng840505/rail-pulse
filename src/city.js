@@ -1,0 +1,443 @@
+/* ===== 城市：真實建物輪廓、夜景窗燈、地標精模 =====
+   一般建築：OpenStreetMap 的建物外框（OpenFreeMap 向量圖磚的 building 圖層）依高度拉成 3D，
+   每張圖磚建一次網格、交給自己的 WebGL 著色器畫：外牆依建築給不同的磁磚、水泥、玻璃顏色，
+   窗戶由著色器依「樓層 × 窗格」畫出來（不增加三角形），入夜後隨機亮燈，深夜慢慢熄掉一些，偶爾有幾扇開開關關。
+   遠處的窗格小於一個像素時改畫平均顏色，不會閃爍成摩爾紋。
+   OSM 沒有高度的建築（圖磚給預設 5 公尺）依面積推估樓層，整片街區才不會一樣高。
+   跟拍列車時，列車與鏡頭之間的大樓變半透明（像 X 光），整座城市仍然是實心的。
+   地標：台北 101、高雄 85 大樓、淡江大橋、高雄流行音樂中心、大港橋用 Blender 做的精細模型（tools/blender/landmarks.py），
+   擺在真實位置上，並把同一位置的 OSM 建物藏起來。 */
+const City = (() => {
+  const MINZ = 13;                  // 這個縮放以上才畫建築（圖磚的建築從 z13 開始）
+  const CW = 1000 / 300;            // 窗格寬（公尺）；1000 公尺剛好 300 格，跨圖磚的牆窗格才對得齊
+  const tiles = new Map();          // 圖磚 key → { z, x, y, chunks: [{ vb, ib, n }], m, used }
+  const queue = [];                 // 等著建網格的圖磚
+  let gl = null, prog = null, timer = 0, frameNo = 0;
+  const q = new URLSearchParams(location.search);
+  const off = q.get('city') === '0';
+
+  /* ---------- 地標 ---------- */
+  // ll 參考點（模型原點）、hide 要藏起來的 OSM 建物（中心點與半徑，公尺）
+  const LANDMARKS = [
+    { id: 'lm-101', name: '台北 101', ll: [121.56481, 25.033668], hide: [[121.56481, 25.033668, 34]] },
+    { id: 'lm-85', name: '高雄 85 大樓', ll: [120.30016, 22.611616], hide: [[120.30016, 22.611616, 62]] },
+    { id: 'lm-danjiang', name: '淡江大橋', ll: [121.417844, 25.175536], hide: [[121.417844, 25.175536, 16]] },
+    { id: 'lm-kpmc', name: '高雄流行音樂中心', ll: [120.288919, 22.61806], hide: [[120.288919, 22.61806, 30], [120.292007, 22.618573, 30]] },
+    { id: 'lm-dagang', name: '大港橋', ll: [120.283726, 22.6176], hide: [] },
+  ];
+  const HIDE = LANDMARKS.flatMap(L => L.hide);
+  function hidden(lon, lat) {
+    for (const [x, y, r] of HIDE) {
+      const dx = (lon - x) * 111320 * Math.cos(y * Math.PI / 180), dy = (lat - y) * 110574;
+      if (dx * dx + dy * dy < r * r) return true;
+    }
+    return false;
+  }
+
+  /* ---------- 著色器 ---------- */
+  const VS = `
+    uniform mat4 u_pm; uniform vec3 u_light; uniform vec3 u_lc; uniform float u_li; uniform vec2 u_fog;
+    attribute vec3 a_pos; attribute vec2 a_uh; attribute vec4 a_n; attribute vec4 a_c;
+    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof;
+    void main() {
+      vec3 n = normalize(a_n.xyz);
+      float d = max(dot(n, u_light), 0.0);
+      float sky = 0.5 + 0.5 * n.z;
+      v_k = (mix(0.42, 0.66, sky) + 0.58 * d) * clamp(0.3 + u_li * 2.3, 0.4, 1.05);
+      vec3 hv = normalize(u_light + vec3(0.0, 0.0, 1.0));
+      v_sp = pow(max(dot(n, hv), 0.0), 18.0) * 0.18 * clamp(u_li * 3.0, 0.0, 1.0);
+      v_loc = a_pos; v_u = a_uh.x; v_h = a_uh.y; v_c = a_c; v_roof = step(0.7, n.z);
+      gl_Position = u_pm * vec4(a_pos, 1.0);
+      v_fog = smoothstep(u_fog.x, u_fog.y, gl_Position.w);
+    }`;
+  const FS = `
+    uniform float u_size; uniform float u_night; uniform float u_lit; uniform float u_t; uniform vec3 u_lc; uniform vec3 u_fogc; uniform float u_alpha;
+    uniform vec2 u_fa; uniform vec2 u_fb; uniform float u_xr; uniform vec3 u_tint;
+    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      if (v_loc.x < 0.0 || v_loc.y < 0.0 || v_loc.x >= u_size || v_loc.y >= u_size) discard;
+      float seed = v_c.a;
+      vec3 wall = v_c.rgb * u_tint;
+      vec3 lc = mix(vec3(1.0), u_lc, 0.35);
+      vec3 col;
+      if (v_roof > 0.5) {
+        col = mix(wall, vec3(0.55, 0.56, 0.57) * u_tint, 0.55) * v_k * lc * 0.92;
+      } else {
+        float tall = step(45.0, v_h);
+        float fh = mix(3.2, 3.7, tall);
+        vec2 g0 = vec2(v_u / ${CW.toFixed(6)}, v_loc.z / fh);
+        // 遠處窗格太小：把 2×2、4×4… 扇窗併成一格，遠看還是點點燈光，不會糊成一片或閃爍
+        vec2 fw0 = fwidth(g0);
+        float k = exp2(clamp(ceil(log2(max(fw0.x, fw0.y) / 0.28)), 0.0, 4.0));
+        vec2 g = g0 / k;
+        vec2 cell = floor(g), f = fract(g);
+        float wx = mix(0.2, 0.07, tall), y0 = mix(0.3, 0.12, tall), y1 = mix(0.82, 0.93, tall);
+        float inwin = step(wx, f.x) * step(f.x, 1.0 - wx) * step(y0, f.y) * step(f.y, y1);
+        float band = step(2.8, v_loc.z) * step(v_loc.z, v_h - 1.1 * k);
+        inwin *= band;
+        // 夜裡亮燈：每棟樓亮燈比例不同；每扇窗每隔幾分鐘有一小部分換狀態
+        float r = hash(cell + seed * 97.0);
+        float frac = clamp(u_lit * (0.45 + seed * 1.1), 0.0, 0.95);
+        float on = step(r, frac);
+        float r2 = hash(cell * 1.37 + vec2(floor(u_t + r * 9.0), seed * 13.0));
+        if (r2 < 0.05) on = 1.0 - on;
+        vec3 warm = mix(vec3(1.0, 0.74, 0.40), vec3(0.93, 0.96, 1.0), step(0.72, hash(cell + 3.1)));
+        warm *= 0.8 + 0.4 * hash(cell + 7.7);
+        vec3 wallLit = wall * v_k * lc + v_sp * u_lc;
+        vec3 glass = mix(wall * 0.42, vec3(0.30, 0.40, 0.50) * u_tint, mix(0.45, 0.75, tall));
+        vec3 winDay = glass * v_k * lc + v_sp * u_lc * 1.8 + vec3(0.05, 0.07, 0.09) * f.y * u_tint;
+        vec3 win = mix(winDay, warm, on * u_night);
+        vec3 patt = mix(wallLit, win, inwin);
+        // 一樓店面：夜裡整排亮
+        float shop = step(0.35, v_loc.z) * step(v_loc.z, 2.6) * step(0.1, f.x) * step(f.x, 0.9) * (1.0 - tall * 0.5);
+        patt = mix(patt, mix(winDay, vec3(1.0, 0.82, 0.55), u_night * step(hash(cell + seed), 0.6)), shop);
+        // 遠處窗格小於一像素：改用平均顏色
+        vec2 fw = fwidth(g);
+        float detail = 1.0 - smoothstep(0.3, 0.6, max(fw.x, fw.y));
+        float area = (1.0 - 2.0 * wx) * (y1 - y0) * band;
+        vec3 avg = mix(wallLit, mix(winDay, vec3(1.0, 0.78, 0.5), frac * u_night * 0.8), area);
+        col = mix(avg, patt, detail);
+      }
+      col = mix(col, u_fogc, v_fog);
+      // 跟拍：列車與鏡頭之間的大樓變半透明
+      float a = u_alpha;
+      if (u_xr > 0.0) {
+        vec2 ab = u_fb - u_fa, ap = v_loc.xy - u_fa;
+        float t = clamp(dot(ap, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
+        float d = length(ap - ab * t);
+        a *= mix(0.22, 1.0, smoothstep(u_xr, u_xr * 1.5, d));
+      }
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);
+    }`;
+  function compile(g) {
+    const v2 = typeof WebGL2RenderingContext !== 'undefined' && g instanceof WebGL2RenderingContext;
+    let vs = VS, fs = FS;
+    if (v2) {
+      vs = '#version 300 es\n#define attribute in\n#define varying out\n' + vs;
+      fs = '#version 300 es\nprecision highp float;\nout vec4 fragColor;\n#define varying in\n#define gl_FragColor fragColor\n' + fs;
+    } else {
+      g.getExtension('OES_standard_derivatives');
+      fs = '#extension GL_OES_standard_derivatives : enable\nprecision highp float;\n' + fs;
+    }
+    const sh = (type, src) => { const o = g.createShader(type); g.shaderSource(o, src); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) console.warn('城市著色器', g.getShaderInfoLog(o)); return o; };
+    const p = g.createProgram();
+    g.attachShader(p, sh(g.VERTEX_SHADER, vs)); g.attachShader(p, sh(g.FRAGMENT_SHADER, fs));
+    g.linkProgram(p);
+    if (!g.getProgramParameter(p, g.LINK_STATUS)) { console.warn('城市著色器連結失敗', g.getProgramInfoLog(p)); return null; }
+    const U = n => g.getUniformLocation(p, n);
+    return { p, u: Object.fromEntries('pm light lc li fog size night lit t fogc alpha fa fb xr tint'.split(' ').map(n => [n, U('u_' + n)])),
+      a: ['a_pos', 'a_uh', 'a_n', 'a_c'].map(n => g.getAttribLocation(p, n)) };
+  }
+
+  /* ---------- 網格 ---------- */
+  // 可以長大的頂點緩衝：每個頂點 28 bytes（位置 3 float、u 與樓高 2 float、法向量 4 int8、顏色 4 uint8）
+  const STRIDE = 28;
+  function Chunk() { return { buf: new ArrayBuffer(STRIDE * 4096), nv: 0, idx: new Uint16Array(8192), ni: 0 }; }
+  function growV(c, add) {
+    if ((c.nv + add) * STRIDE <= c.buf.byteLength) return;
+    const nb = new ArrayBuffer(Math.max(c.buf.byteLength * 2, (c.nv + add) * STRIDE)); new Uint8Array(nb).set(new Uint8Array(c.buf)); c.buf = nb;
+  }
+  function growI(c, add) {
+    if (c.ni + add <= c.idx.length) return;
+    const ni = new Uint16Array(Math.max(c.idx.length * 2, c.ni + add)); ni.set(c.idx); c.idx = ni;
+  }
+  function vert(c, x, y, z, u, h, nx, ny, nz, col) {
+    const o = c.nv * STRIDE, f = new Float32Array(c.buf, o, 5), b = new Int8Array(c.buf, o + 20, 4), cb = new Uint8Array(c.buf, o + 24, 4);
+    f[0] = x; f[1] = y; f[2] = z; f[3] = u; f[4] = h;
+    b[0] = nx * 127; b[1] = ny * 127; b[2] = nz * 127; b[3] = 0;
+    cb[0] = col[0]; cb[1] = col[1]; cb[2] = col[2]; cb[3] = col[3];
+    return c.nv++;
+  }
+  // 外牆顏色：台灣常見的磁磚、洗石子、水泥；高樓多是玻璃帷幕
+  const WALLS = ['#DAD4C6', '#C9CAC4', '#E7E3DA', '#B9AB9B', '#CDB9A6', '#B1B8BE', '#D4C8B1', '#C4BFB6', '#A99D92', '#E0D8C8'];
+  const TALL = ['#8EA2B2', '#9BA8AF', '#B7C1C8', '#7F93A6', '#A3B1BA', '#C9C7BE'];
+  const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  const WALL_RGB = WALLS.map(rgb), TALL_RGB = TALL.map(rgb);
+  function hash32(n) { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; }
+
+  // 簡單的耳切法三角化（建築外框通常不到幾十個點）；失敗就退回扇形
+  function triangulate(P) {
+    const n = P.length; if (n < 3) return [];
+    let area = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+    const V = []; for (let i = 0; i < n; i++) V.push(area > 0 ? i : n - 1 - i);
+    const out = []; let guard = 0;
+    const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    while (V.length > 3 && guard++ < n * n) {
+      let found = false;
+      for (let i = 0; i < V.length; i++) {
+        const i0 = V[(i + V.length - 1) % V.length], i1 = V[i], i2 = V[(i + 1) % V.length];
+        const a = P[i0], b = P[i1], c = P[i2];
+        if (cross(a, b, c) <= 0) continue;
+        let inside = false;
+        for (const j of V) { if (j === i0 || j === i1 || j === i2) continue; const p = P[j]; if (cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0) { inside = true; break; } }
+        if (inside) continue;
+        out.push(i0, i1, i2); V.splice(i, 1); found = true; break;
+      }
+      if (!found) break;
+    }
+    if (V.length === 3) out.push(V[0], V[1], V[2]);
+    else if (V.length > 3) for (let i = 1; i < V.length - 1; i++) out.push(V[0], V[i], V[i + 1]);
+    return out;
+  }
+
+  // OSM 沒寫高度（圖磚給預設 5 公尺）：依佔地面積推估，數值每棟固定
+  function guessHeight(area, r) {
+    if (area < 30) return 3.5 + r * 2;
+    if (area < 300) return 3.3 * (2 + Math.floor(r * 4)) + 0.8;   // 透天、公寓：2~5 層
+    if (area < 3000) return 3.3 * (3 + Math.floor(r * 5)) + 0.8;  // 大樓：3~7 層
+    return 8 + r * 6;                                              // 廠房、倉庫、賣場
+  }
+
+  /* 建一張圖磚的網格（分段做，每段最多 budget 毫秒）。座標：圖磚西北角為原點，x 往東、y 往南，單位公尺 */
+  function* buildTile(T) {
+    const { z, x, y } = T, n = 2 ** z;
+    const mx0 = x / n, my0 = y / n, latC = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
+    const s = maplibregl.MercatorCoordinate.fromLngLat([0, latC]).meterInMercatorCoordinateUnits();
+    T.s = s; T.size = 1 / n / s; T.m = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, mx0, my0, 0, 1];
+    // 世界座標的窗格起點：用圖磚原點的整公尺數（取 1000 的餘數），相鄰圖磚同一面牆的窗格對得齊
+    const gx = (mx0 / s) % 1000, gy = (my0 / s) % 1000;
+    const out = []; let c = Chunk();
+    const feats = [];
+    try { T.tile.querySourceFeatures(feats, { sourceLayer: 'building' }); } catch { return []; }
+    yield;
+    const toLocal = ([lon, lat]) => {
+      const mxx = (lon + 180) / 360, sl = Math.sin(lat * Math.PI / 180), myy = 0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI);
+      return [(mxx - mx0) / s, (myy - my0) / s];
+    };
+    let k = 0;
+    for (const f of feats) {
+      if ((++k & 63) === 0) yield;
+      const pr = f.properties || {};
+      if (pr.hide_3d) continue;
+      const g = f.geometry; if (!g) continue;
+      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const poly of polys) {
+        const ring = poly[0]; if (!ring || ring.length < 4) continue;
+        // 地標的位置：藏起來
+        let clon = 0, clat = 0; for (let i = 0; i < ring.length - 1; i++) { clon += ring[i][0]; clat += ring[i][1]; } clon /= ring.length - 1; clat /= ring.length - 1;
+        if (hidden(clon, clat)) continue;
+        const P = []; for (let i = 0; i < ring.length - 1; i++) P.push(toLocal(ring[i]));
+        let area = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; } area = Math.abs(area) / 2;
+        if (area < 4) continue;
+        const id = typeof f.id === 'number' ? f.id : Math.round(clon * 1e5) * 31 + Math.round(clat * 1e5);
+        const r = hash32(id | 0), r2 = hash32((id | 0) ^ 0x5bd1e995);
+        let h = +pr.render_height || 5, b0 = +pr.render_min_height || 0;
+        if (h === 5 && b0 === 0) h = guessHeight(area, r);
+        if (h - b0 < 0.5) continue;
+        const tall = h >= 45, pal = tall ? TALL_RGB : WALL_RGB;
+        const base = pal[Math.floor(r2 * pal.length) % pal.length];
+        const j = (r - 0.5) * 18, col = [Math.max(0, Math.min(255, base[0] + j)), Math.max(0, Math.min(255, base[1] + j)), Math.max(0, Math.min(255, base[2] + j * 0.8)), Math.floor(r * 255)];
+        const nP = P.length, nvNeed = nP * 4 + nP;
+        if (c.nv + nvNeed > 65000) { out.push(c); c = Chunk(); }
+        growV(c, nvNeed); growI(c, nP * 6 + nP * 3);
+        // 外框方向：逆時針（墨卡托 y 往下，所以面積的正負與一般相反）
+        const sgn = (() => { let a = 0; for (let i = 0; i < nP; i++) { const p = P[i], q2 = P[(i + 1) % nP]; a += p[0] * q2[1] - q2[0] * p[1]; } return a > 0 ? 1 : -1; })();
+        for (let i = 0; i < nP; i++) {
+          const a = P[i], b = P[(i + 1) % nP], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+          if (L < 0.2) continue;
+          const ex = dx / L, ey = dy / L, nx = ey * sgn, ny = -ex * sgn;
+          // 沿牆座標：牆線在世界座標上的位置，取 1000 公尺的餘數（窗格寬剛好整除）
+          let u0 = ((a[0] + gx) * ex + (a[1] + gy) * ey) % 1000; if (u0 < 0) u0 += 1000;
+          const i0 = vert(c, a[0], a[1], b0, u0, h, nx, ny, 0, col), i1 = vert(c, b[0], b[1], b0, u0 + L, h, nx, ny, 0, col);
+          const i2 = vert(c, b[0], b[1], h, u0 + L, h, nx, ny, 0, col), i3 = vert(c, a[0], a[1], h, u0, h, nx, ny, 0, col);
+          c.idx.set([i0, i1, i2, i0, i2, i3], c.ni); c.ni += 6;
+        }
+        const tri = triangulate(P), first = c.nv;
+        for (const p of P) vert(c, p[0], p[1], h, -1, h, 0, 0, 1, col);
+        for (let t = 0; t < tri.length; t++) c.idx[c.ni++] = first + tri[t];
+      }
+    }
+    if (c.ni) out.push(c);
+    return out;
+  }
+  function upload(chunks) {
+    return chunks.map(c => {
+      const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(c.buf, 0, c.nv * STRIDE), gl.STATIC_DRAW);
+      const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, c.idx.subarray(0, c.ni), gl.STATIC_DRAW);
+      return { vb, ib, n: c.ni };
+    });
+  }
+  function drop(T) { if (gl && T.chunks) for (const c of T.chunks) { gl.deleteBuffer(c.vb); gl.deleteBuffer(c.ib); } tiles.delete(T.key); }
+
+  // 背景工作：一次做幾毫秒，把等待中的圖磚網格建好
+  let job = null;
+  function work() {
+    timer = 0;
+    // 平常每次只做幾毫秒；巡航換景（畫面全黑）時可以多做一點，淡入時建築才已經長好
+    const t0 = performance.now(), budget = City.rush ? 60 : COARSE ? 5 : 8;
+    while (performance.now() - t0 < budget) {
+      if (!job) {
+        const T = queue.shift(); if (!T) return;
+        if (!tiles.has(T.key) || T.chunks) continue;
+        job = { T, it: buildTile(T), t: 0 };
+      }
+      const ts = performance.now(), r = job.it.next(); job.t += performance.now() - ts;
+      if (r.done) { const T = job.T; T.ms = job.t; job = null; if (tiles.get(T.key) === T && gl) { T.chunks = upload(r.value || []); T.tile = null; if (map) map.triggerRepaint(); } }
+    }
+    timer = setTimeout(work, 16);
+  }
+  function want(tile) {
+    const { z, x, y, key } = tile.tileID.canonical;
+    let T = tiles.get(key);
+    if (!T) { T = { key, z, x, y, tile, chunks: null, used: frameNo }; tiles.set(key, T); queue.push(T); if (!timer) timer = setTimeout(work, 0); }
+    T.used = frameNo;
+    return T;
+  }
+  // 圖磚太多時，把最久沒用到的刪掉（顯示卡記憶體）
+  function trim() {
+    if (tiles.size < (COARSE ? 40 : 90)) return;
+    const list = [...tiles.values()].filter(T => T.used < frameNo - 30).sort((a, b) => a.used - b.used);
+    for (const T of list.slice(0, tiles.size - (COARSE ? 30 : 70))) drop(T);
+  }
+
+  /* ---------- 狀態 ---------- */
+  const active = () => !off && map && S.buildings && !terrainOn && map.getZoom() >= MINZ;
+  function sync() {
+    if (!map || !S.mapReady) return;
+    const on = active(), vis = v => v ? 'visible' : 'none';
+    // 有自己的城市圖層時，原本半透明的建築與貼地輪廓線都不畫；開地形時（遠看）才退回原本的建築
+    const fb = S.buildings && !Basemap.real && !on;
+    try { map.setLayoutProperty('buildings', 'visibility', vis(fb)); map.setLayoutProperty('bld-edge', 'visibility', vis(fb)); } catch {}
+  }
+  // 夜的程度與亮燈比例：傍晚七點到十一點最多，深夜慢慢熄，清晨幾乎全暗
+  function nightness() {
+    const P = S.P || {}; const n = Math.max(0, Math.min(1, ((P.glow || 0) - 0.15) / 0.45));
+    const h = lookHour(), hh = ((h % 24) + 24) % 24;
+    const lit = hh >= 17 && hh < 23 ? 0.3 : hh >= 23 || hh < 1 ? 0.22 : hh < 4 ? 0.1 : hh < 7 ? 0.08 : 0.2;
+    return { n, lit };
+  }
+
+  /* ---------- 地標模型 ---------- */
+  const LM_MESH = new Map(); // id + 日夜 → 上傳好的網格
+  const LM_FIXED = { frame: '#3C4650', spire: '#B9C1C8', beacon: '#FF3B30', ruyi: '#C9A14A', deck: '#8C9298', pier: '#B8BCC0', rail: '#D8DCDF', hexf: '#E9EDF0' };
+  function lmColor(L, night) {
+    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8' }[L.id] || '#6F8599';
+    return role => {
+      switch (role) {
+        case 'glass': return night ? mcol(mixHex(glassOf, '#0B141C', 0.65)) : mcol(glassOf);
+        case 'slab': return night ? mcol(L.id === 'lm-101' ? '#EAF4F2' : '#FFE2B0', 1) : mcol(mixHex(glassOf, '#E8ECEE', 0.6));
+        case 'pane': return night ? mcol('#FFD089', 0.9) : mcol(mixHex(glassOf, '#2A3A48', 0.4));
+        case 'pylon': case 'shell': return night ? mcol('#C8D2DC', 0.45) : mcol('#EEF1F2');
+        case 'cable': return night ? mcol('#DDE6EE', 0.75) : mcol('#E4E8EB');
+        case 'lamp': return night ? mcol('#FFE6B0', 1) : mcol('#9AA1A8');
+        case 'beacon': return mcol('#FF3B30', night ? 1 : 0.4);
+        case 'ruyi': return night ? mcol('#E6C36A', 0.7) : mcol(LM_FIXED.ruyi);
+      }
+      return mcol(LM_FIXED[role] || '#9AA0A6');
+    };
+  }
+  function lmMesh(L, night) {
+    const key = L.id + (night ? 'n' : 'd');
+    let m = LM_MESH.get(key); if (m) return m;
+    const M = Blend.get('landmarks', L.id); if (!M) return null;
+    m = GL3D.upload(gl, Blend.paint(M, lmColor(L, night)));
+    LM_MESH.set(key, m);
+    return m;
+  }
+  Blend.onload(name => { if (name === 'landmarks' && map) map.triggerRepaint(); });
+
+  /* ---------- 繪製 ---------- */
+  function focusPoints(T) {
+    // 跟拍中的列車位置，與往鏡頭方向 0.6 倍水平距離的點（圖磚本地座標）
+    if (!S.follow || S.followPaused || map.getZoom() < 14.5) return null;
+    try {
+      const pos = tripPos(S.follow, curMin()); if (!pos) return null;
+      const ll = unproj(pos.x, pos.y), a = maplibregl.MercatorCoordinate.fromLngLat(ll);
+      const cam = map.getFreeCameraOptions().position; if (!cam) return null;
+      const n = 2 ** T.z, mx0 = T.x / n, my0 = T.y / n;
+      const ax = (a.x - mx0) / T.s, ay = (a.y - my0) / T.s, bx = ax + ((cam.x - a.x) / T.s) * 0.65, by = ay + ((cam.y - a.y) / T.s) * 0.65;
+      return [ax, ay, bx, by];
+    } catch { return null; }
+  }
+  const layer = {
+    id: 'city-bld', type: 'custom', renderingMode: '3d',
+    onAdd(m, g) { gl = g; prog = compile(g); },
+    onRemove() { for (const T of [...tiles.values()]) drop(T); queue.length = 0; job = null; LM_MESH.clear(); gl = null; },
+    render(g, matrix) {
+      frameNo++;
+      const z = map.getZoom();
+      const L = GL3D.light(), { n: night, lit } = nightness();
+      const P = S.P || {};
+      // 地標：遠一點也畫（101 有 500 公尺高）
+      drawLandmarks(g, matrix, z, night > 0.45);
+      if (!prog || !active()) return;
+      const sc = map.style && map.style.sourceCaches && map.style.sourceCaches.omt;
+      if (!sc || !sc.getRenderableIds) return;
+      const list = [], seen = new Set();
+      for (const id of sc.getRenderableIds()) {
+        const tile = sc.getTileByID(id); if (!tile || !tile.querySourceFeatures || tile.state !== 'loaded' && tile.state !== 'reloading') continue;
+        const key = tile.tileID.canonical.key; if (seen.has(key)) continue; seen.add(key);
+        if (tile.tileID.canonical.z < MINZ) continue;
+        const T = want(tile); if (!T.tile) T.tile = tile;
+        if (T.chunks) list.push(T);
+      }
+      trim();
+      if (!list.length) return;
+      g.useProgram(prog.p);
+      const U = prog.u;
+      g.uniform3fv(U.light, L.dir); g.uniform3fv(U.lc, L.lc); g.uniform1f(U.li, L.li);
+      g.uniform1f(U.night, night); g.uniform1f(U.lit, lit); g.uniform1f(U.t, (S.simMs || Date.now()) / 60000 / 6);
+      const ccd = map.transform.cameraToCenterDistance || 800;
+      g.uniform2f(U.fog, ccd * 2.4, ccd * 9);
+      const fc = mcol(P.fog || '#0B1320'); g.uniform3f(U.fogc, fc[0], fc[1], fc[2]);
+      // 外牆顏色依光線變色：夜裡整體壓暗偏藍，黃昏偏暖
+      const tint = night > 0 ? [1 - night * 0.72, 1 - night * 0.68, 1 - night * 0.58] : [1, 1, 1];
+      g.uniform3f(U.tint, tint[0], tint[1], tint[2]);
+      g.uniform1f(U.alpha, 1);
+      g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.depthMask(true); g.disable(g.CULL_FACE);
+      g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+      const [aP, aU, aN, aC] = prog.a;
+      for (const a of prog.a) if (a >= 0) g.enableVertexAttribArray(a);
+      for (const T of list) {
+        g.uniformMatrix4fv(U.pm, false, new Float32Array(PlaneGLmul(matrix, T.m)));
+        g.uniform1f(U.size, T.size);
+        const fp = focusPoints(T);
+        if (fp) { g.uniform2f(U.fa, fp[0], fp[1]); g.uniform2f(U.fb, fp[2], fp[3]); g.uniform1f(U.xr, 70); } else g.uniform1f(U.xr, 0);
+        for (const c of T.chunks) {
+          g.bindBuffer(g.ARRAY_BUFFER, c.vb);
+          g.vertexAttribPointer(aP, 3, g.FLOAT, false, STRIDE, 0);
+          if (aU >= 0) g.vertexAttribPointer(aU, 2, g.FLOAT, false, STRIDE, 12);
+          if (aN >= 0) g.vertexAttribPointer(aN, 4, g.BYTE, true, STRIDE, 20);
+          if (aC >= 0) g.vertexAttribPointer(aC, 4, g.UNSIGNED_BYTE, true, STRIDE, 24);
+          g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, c.ib);
+          g.drawElements(g.TRIANGLES, c.n, g.UNSIGNED_SHORT, 0);
+        }
+      }
+      // 用完把頂點屬性關掉：其他 3D 圖層的程式屬性比較少，留著會指到這裡的緩衝而出錯
+      for (const a of prog.a) if (a >= 0) g.disableVertexAttribArray(a);
+      g.disable(g.BLEND);
+    },
+  };
+  function drawLandmarks(g, matrix, z, night) {
+    if (off || !S.buildings || z < 10.5) return;
+    const c = map.getCenter(), far = 2 ** (16 - z) * 2.2; // 公里：畫面中心附近才畫
+    let p = null;
+    for (const L of LANDMARKS) {
+      const dkm = Math.hypot((L.ll[0] - c.lng) * 102, (L.ll[1] - c.lat) * 110.6);
+      if (dkm > Math.max(4, far)) continue;
+      const mesh = lmMesh(L, night); if (!mesh) continue;
+      if (!p) p = GL3D.begin(g);
+      let alt = 0;
+      if (terrainOn) try { alt = map.queryTerrainElevation(L.ll) || 0; } catch {}
+      GL3D.draw(g, p, mesh, matrix, GL3D.model(L.ll, alt, Math.PI / 2));
+    }
+  }
+
+  function init() {
+    if (!map || off) return;
+    const add = () => {
+      if (map.getLayer('city-bld')) return;
+      try { map.addLayer(layer, map.getLayer('city3d') ? 'city3d' : undefined); } catch (e) { console.warn('城市圖層加入失敗', e); return; }
+      Blend.group('landmarks');
+      // 站名、地名要蓋在不透明的建築上面
+      for (const l of ['street-names', 'poi', 'places', 'st-label']) try { if (map.getLayer(l)) map.moveLayer(l); } catch {}
+      sync();
+      map.on('zoomend', sync);
+    };
+    if (S.mapReady) add(); else map.once('idle', add);
+  }
+  return { init, sync, hidden, LANDMARKS, tiles, active, rush: false,
+    // 還有圖磚的建築在排隊
+    get busy() { return !!job || queue.some(T => tiles.get(T.key) === T && !T.chunks); } };
+})();

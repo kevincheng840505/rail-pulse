@@ -5,7 +5,7 @@
   python3 tools/blender/build.py [組名…]
 
 輸出到 models/：每組一個 .bin（網站讀的壓縮網格）和 models/glb/ 底下同名的 .glb（給人用 Blender 打開看）。
-不給組名就全部重建。組名：tr-<車型>-hi、tr-<車型>-lo、pl-<機型>-hi、pl-<機型>-lo、people、props、airport
+不給組名就全部重建。組名：tr-<車型>-hi、tr-<車型>-lo、pl-<機型>-hi、pl-<機型>-lo、people、props、landmarks
 """
 import sys, os, json, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +20,7 @@ specs = json.load(open(os.path.join(HERE, 'specs.json')))
 
 
 def groups():
-    import trains, planes, people, props
+    import trains, planes, people, props, landmarks
     g = {}
     for key in specs['LIVERY']:
         g['tr-%s' % key] = (lambda k: lambda: build_pair(lambda hi, lo, rep: trains.build_train(k, specs, hi, lo, rep), 'tr-' + k))(key)
@@ -28,6 +28,7 @@ def groups():
         g['pl-%s' % t] = (lambda k: lambda: build_pair(lambda hi, lo, rep: planes.build_plane(k, specs, hi, lo, rep), 'pl-' + k))(t)
     g['people'] = lambda: build_one(lambda p: people.build(p, specs), 'people')
     g['props'] = lambda: build_one(lambda p: props.build(p, specs), 'props')
+    g['landmarks'] = lambda: build_one(lambda p: landmarks.build(p, specs), 'landmarks')
     return g
 
 
