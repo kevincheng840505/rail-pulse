@@ -78,7 +78,10 @@ const City = (() => {
       vec3 wall = v_c.rgb * u_tint;
       vec3 lc = mix(vec3(1.0), u_lc, 0.35);
       vec3 col;
-      if (v_roof > 0.5) {
+      if (v_u < -1.5) {
+        // 高架道路的橋面、護欄、橋墩：素面水泥
+        col = wall * v_k * lc + v_sp * u_lc * 0.5;
+      } else if (v_roof > 0.5) {
         col = mix(wall, vec3(0.55, 0.56, 0.57) * u_tint, 0.55) * v_k * lc * 0.92;
       } else {
         float tall = step(45.0, v_h);
@@ -247,6 +250,56 @@ const City = (() => {
   }
 
   /* 建一張圖磚的網格（分段做，每段最多 budget 毫秒）。座標：圖磚西北角為原點，x 往東、y 往南，單位公尺 */
+  /* ---------- 高架道路 ----------
+     橋面寬度依道路等級（公尺）。高度：快速道路的高架多在 8～12 m，第二層再加 6 m；
+     線段兩端（不是被圖磚切斷的那種端點）在 60 m 內降到地面，看起來像引道 */
+  const DECK_W = { motorway: 24, trunk: 19, primary: 15, secondary: 11 };
+  const DECK_RGB = [138, 141, 146, 0], SIDE_RGB = [150, 150, 146, 0], PIER_RGB = [160, 158, 152, 0], RAIL_RGB = [222, 222, 216, 0];
+  function quad(c, a, b, cc, d, n, col) {
+    growV(c, 4); growI(c, 6);
+    const i0 = vert(c, a[0], a[1], a[2], -2, 0, n[0], n[1], n[2], col), i1 = vert(c, b[0], b[1], b[2], -2, 0, n[0], n[1], n[2], col);
+    const i2 = vert(c, cc[0], cc[1], cc[2], -2, 0, n[0], n[1], n[2], col), i3 = vert(c, d[0], d[1], d[2], -2, 0, n[0], n[1], n[2], col);
+    c.idx.set([i0, i1, i2, i0, i2, i3], c.ni); c.ni += 6;
+  }
+  function viaduct(P, w, lay, size, c, out) {
+    const n = P.length, cum = [0];
+    for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const len = cum[n - 1]; if (len < 15) return c;
+    const H = (w >= 19 ? 10 : 8) + (lay - 1) * 6, ramp = Math.min(60, len * 0.45);
+    const cut = q => q[0] < 2 || q[1] < 2 || q[0] > size - 2 || q[1] > size - 2; // 端點落在圖磚邊上：被切斷的，不是真的橋頭
+    const r0 = cut(P[0]) ? 0 : ramp, r1 = cut(P[n - 1]) ? 0 : ramp;
+    const zAt = d => { let k = 1; if (r0 && d < r0) k = Math.min(k, d / r0); if (r1 && len - d < r1) k = Math.min(k, (len - d) / r1); return Math.max(0.3, H * k * k * (3 - 2 * k)); };
+    const half = w / 2, TH = 1.4, PH = 1.0;
+    for (let i = 0; i < n - 1; i++) {
+      if (c.nv > 60000) { out.push(c); c = Chunk(); }
+      const a = P[i], b = P[i + 1], L = cum[i + 1] - cum[i]; if (L < 0.3) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy, ny = ux;
+      const za = zAt(cum[i]), zb = zAt(cum[i + 1]);
+      const pa = s => [a[0] + nx * half * s, a[1] + ny * half * s], pb = s => [b[0] + nx * half * s, b[1] + ny * half * s];
+      const [aL, aR, bL, bR] = [pa(1), pa(-1), pb(1), pb(-1)];
+      quad(c, [...aR, za], [...bR, zb], [...bL, zb], [...aL, za], [0, 0, 1], DECK_RGB); // 橋面
+      quad(c, [...aR, za - TH], [...bR, zb - TH], [...bR, zb], [...aR, za], [-nx, -ny, 0], SIDE_RGB); // 側面
+      quad(c, [...bL, zb - TH], [...aL, za - TH], [...aL, za], [...bL, zb], [nx, ny, 0], SIDE_RGB);
+      quad(c, [...aR, za - TH], [...aL, za - TH], [...bL, zb - TH], [...bR, zb - TH], [0, 0, -1], SIDE_RGB); // 底面
+      quad(c, [...aR, za], [...bR, zb], [...bR, zb + PH], [...aR, za + PH], [-nx, -ny, 0], RAIL_RGB); // 護欄
+      quad(c, [...bL, zb], [...aL, za], [...aL, za + PH], [...bL, zb + PH], [nx, ny, 0], RAIL_RGB);
+      // 橋墩：每 32 m 一支（用世界位置對齊，相鄰圖磚不會重複），寬橋面用一排兩支
+      for (let d = Math.ceil(cum[i] / 32) * 32; d < cum[i + 1]; d += 32) {
+        const t = (d - cum[i]) / L, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = zAt(d) - TH;
+        if (z < 2.5 || x < 0 || y < 0 || x >= size || y >= size) continue;
+        const offs = w >= 15 ? [-half * 0.5, half * 0.5] : [0];
+        for (const o of offs) {
+          const px = x + nx * o, py = y + ny * o, r = 0.9;
+          const C = [[r, r], [-r, r], [-r, -r], [r, -r]].map(([i2, j2]) => [px + ux * i2 + nx * j2, py + uy * i2 + ny * j2]);
+          for (let e = 0; e < 4; e++) {
+            const p = C[e], q = C[(e + 1) % 4], mx = (p[0] + q[0]) / 2 - px, my = (p[1] + q[1]) / 2 - py, ml = Math.hypot(mx, my);
+            quad(c, [...p, 0], [...q, 0], [...q, z], [...p, z], [mx / ml, my / ml, 0], PIER_RGB);
+          }
+        }
+      }
+    }
+    return c;
+  }
   function* buildTile(T) {
     const { z, x, y } = T, n = 2 ** z;
     const mx0 = x / n, my0 = y / n, latC = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
@@ -340,6 +393,24 @@ const City = (() => {
         const tri = triangulate(P), first = c.nv;
         for (const p of P) vert(c, p[0], p[1], h, -1, h, 0, 0, 1, col);
         for (let t = 0; t < tri.length; t++) c.idx[c.ni++] = first + tri[t];
+      }
+    }
+    // 高架道路：OSM 標成橋的快速道路、主要道路，畫成架在橋墩上的橋面與兩側護欄
+    if (T.z >= 14) {
+      const roads = [];
+      try { T.tile.querySourceFeatures(roads, { sourceLayer: 'transportation', filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', Object.keys(DECK_W)]]] }); } catch {}
+      yield;
+      const seenR = new Set();
+      for (const f of roads) {
+        const g = f.geometry; if (!g) continue;
+        const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        const cls = f.properties.class, w = DECK_W[cls], lay = Math.max(1, Math.min(4, +f.properties.layer || 1));
+        for (const line of lines) {
+          if (line.length < 2) continue;
+          const key = line.length + ':' + line[0][0].toFixed(6) + line[0][1].toFixed(6); if (seenR.has(key)) continue; seenR.add(key);
+          const P = line.map(toLocal);
+          c = viaduct(P, w, lay, T.size, c, out);
+        }
       }
     }
     if (c.ni) out.push(c);

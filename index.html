@@ -3802,6 +3802,17 @@ const DEM = { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-ti
 const DEM_LITE = matchMedia('(pointer: coarse)').matches || store.get('quality', 'low') !== 'high';
 const DEM_TERRAIN = { ...DEM, tileSize: DEM_LITE ? 512 : 256 };
 const railColor = P => ['case', ['==', ['get', 'color'], ''], P.tra, ['get', 'color']];
+/* 道路寬度（公尺）：OpenMapTiles 沒有車道數，依道路等級估；z14 以上換算成像素（台灣緯度一公尺約 2^z/71500 像素） */
+const ROAD_CLASSES = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service'];
+const ROAD_F = ['all', ['in', ['get', 'class'], ['literal', ROAD_CLASSES]], ['!=', ['get', 'brunnel'], 'tunnel']];
+const ROAD_M = ['match', ['get', 'class'], 'motorway', 26, 'trunk', 20, 'primary', 16, 'secondary', 12, 'tertiary', 9, 'minor', 6, 4];
+function roadW(extra) {
+  const m = extra ? ['+', ROAD_M, extra] : ROAD_M;
+  return ['interpolate', ['exponential', 2], ['zoom'],
+    8, ['match', ['get', 'class'], ['motorway', 'trunk'], 0.8, ['service', 'minor'], 0, 0.4],
+    13, ['match', ['get', 'class'], ['motorway', 'trunk'], 2.6, ['primary', 'secondary'], 1.6, ['service'], 0.3, 0.9],
+    14, ['*', m, 0.229], 20, ['*', m, 14.66]];
+}
 const STYLE = {
   version: 8,
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -3819,9 +3830,17 @@ const STYLE = {
     { id: 'hills', type: 'hillshade', source: 'demhs', maxzoom: 12, paint: { 'hillshade-shadow-color': P0.hsShadow, 'hillshade-highlight-color': P0.hsHigh, 'hillshade-accent-color': P0.hsAccent, 'hillshade-exaggeration': 0.55 } },
     { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': P0.water } },
     { id: 'county', type: 'line', source: 'land', paint: { 'line-color': P0.edge, 'line-width': 0.8, 'line-opacity': 0.6 } },
-    { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 8,
-      filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']]],
-      paint: { 'line-color': P0.road, 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 8, 0.4, 14, 2.2, 18, 16], 'line-opacity': 0.8 } },
+    // 道路：遠看是細線；拉近（z14 以上）照道路等級換成真實路寬（公尺），外面一圈路緣，再近畫上白色標線
+    { id: 'road-case', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 14, filter: ROAD_F,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': P0.edge, 'line-width': roadW(1.6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, 0.9] } },
+    { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 8, filter: ROAD_F,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': P0.road, 'line-width': roadW(0), 'line-opacity': 0.85 } },
+    { id: 'road-mark', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 16,
+      filter: ['all', ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]], ['!=', ['get', 'brunnel'], 'tunnel']],
+      paint: { 'line-color': '#F4F1E6', 'line-dasharray': [3, 3],
+        'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.6, 20, 3], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 16.8, 0.75] } },
     { id: 'buildings', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13.5,
       paint: { 'fill-extrusion-color': P0.bld, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.32, 'fill-extrusion-vertical-gradient': false } },
     // 透視感：半透明建築加上貼地的輪廓線
@@ -3851,7 +3870,7 @@ const SAT_SRC = {
     attribution: '影像 © Esri, Maxar, Earthstar Geographics' },
 };
 // 插畫風才有的圖層：真實地圖時隱藏
-const ART_LAYERS = ['wood', 'park', 'grass', 'hills', 'water', 'roads', 'buildings', 'bld-edge'];
+const ART_LAYERS = ['wood', 'park', 'grass', 'hills', 'water', 'road-case', 'roads', 'road-mark', 'buildings', 'bld-edge'];
 const Basemap = {
   pref: ['real', 'land'].includes(store.get('basemap', 'art')) ? store.get('basemap', 'art') : 'art',
   src: null, failed: false,
@@ -3908,7 +3927,9 @@ const Basemap = {
     set('grass', 'fill-color', c('#A6B97E', '#121A14', 'wood')); set('grass', 'fill-opacity', 0.7);
     set('water', 'fill-color', c('#3C6D90', '#06111D', 'water'));
     set('urban', 'fill-color', c('#CBC3B5', '#3A2A1A', 'land')); set('urban', 'fill-opacity', 0.55 + n * 0.3);
-    set('roads', 'line-color', c('#EEE9DC', '#5A4126', 'road'));
+    // 柏油路：深灰路面、淺色路緣；入夜後路面靠路燈的暖光
+    set('roads', 'line-color', c('#7D8085', '#2A241E', 'road')); set('road-case', 'line-color', c('#C9C6BC', '#1C1A17', 'edge'));
+    set('road-mark', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 16, 0, 16.8, 0.8 - n * 0.5]);
     set('road-lights', 'line-opacity', n * 0.85 * (1 - wet * 0.3));
     set('hills', 'hillshade-exaggeration', 0.85);
     set('hills', 'hillshade-shadow-color', mixHex('#2B3A2C', '#000000', n));
@@ -4489,7 +4510,7 @@ function applyLook(force) {
   const P = S.P = paletteAt(hour, wx), W = WEATHER[wx];
   const set = (l, k, v) => { try { map.setPaintProperty(l, k, v); } catch {} };
   set('bg', 'background-color', P.sea); set('land', 'fill-color', P.land); set('wood', 'fill-color', P.wood);
-  set('water', 'fill-color', P.water); set('bld-edge', 'line-color', P.bldEdge); set('county', 'line-color', P.edge); set('roads', 'line-color', P.road); set('buildings', 'fill-extrusion-opacity', P.bldOp);
+  set('water', 'fill-color', P.water); set('bld-edge', 'line-color', P.bldEdge); set('county', 'line-color', P.edge); set('roads', 'line-color', P.road); set('road-case', 'line-color', mixHex(P.road, P.edge, 0.6)); set('road-mark', 'line-color', P.lit ? '#8A8F96' : '#FFFFFF'); set('buildings', 'fill-extrusion-opacity', P.bldOp);
   set('hills', 'hillshade-shadow-color', P.hsShadow); set('hills', 'hillshade-highlight-color', P.hsHigh); set('hills', 'hillshade-accent-color', P.hsAccent);
   // 真實地圖：照片顏色很雜，地名一律白字深色外框才看得清楚
   const lab = Basemap.real ? (P.lit ? '#E8EEF2' : '#FFFFFF') : P.label, halo = Basemap.real ? '#10161C' : P.halo;
@@ -5474,7 +5495,10 @@ const City = (() => {
       vec3 wall = v_c.rgb * u_tint;
       vec3 lc = mix(vec3(1.0), u_lc, 0.35);
       vec3 col;
-      if (v_roof > 0.5) {
+      if (v_u < -1.5) {
+        // 高架道路的橋面、護欄、橋墩：素面水泥
+        col = wall * v_k * lc + v_sp * u_lc * 0.5;
+      } else if (v_roof > 0.5) {
         col = mix(wall, vec3(0.55, 0.56, 0.57) * u_tint, 0.55) * v_k * lc * 0.92;
       } else {
         float tall = step(45.0, v_h);
@@ -5643,6 +5667,56 @@ const City = (() => {
   }
 
   /* 建一張圖磚的網格（分段做，每段最多 budget 毫秒）。座標：圖磚西北角為原點，x 往東、y 往南，單位公尺 */
+  /* ---------- 高架道路 ----------
+     橋面寬度依道路等級（公尺）。高度：快速道路的高架多在 8～12 m，第二層再加 6 m；
+     線段兩端（不是被圖磚切斷的那種端點）在 60 m 內降到地面，看起來像引道 */
+  const DECK_W = { motorway: 24, trunk: 19, primary: 15, secondary: 11 };
+  const DECK_RGB = [138, 141, 146, 0], SIDE_RGB = [150, 150, 146, 0], PIER_RGB = [160, 158, 152, 0], RAIL_RGB = [222, 222, 216, 0];
+  function quad(c, a, b, cc, d, n, col) {
+    growV(c, 4); growI(c, 6);
+    const i0 = vert(c, a[0], a[1], a[2], -2, 0, n[0], n[1], n[2], col), i1 = vert(c, b[0], b[1], b[2], -2, 0, n[0], n[1], n[2], col);
+    const i2 = vert(c, cc[0], cc[1], cc[2], -2, 0, n[0], n[1], n[2], col), i3 = vert(c, d[0], d[1], d[2], -2, 0, n[0], n[1], n[2], col);
+    c.idx.set([i0, i1, i2, i0, i2, i3], c.ni); c.ni += 6;
+  }
+  function viaduct(P, w, lay, size, c, out) {
+    const n = P.length, cum = [0];
+    for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const len = cum[n - 1]; if (len < 15) return c;
+    const H = (w >= 19 ? 10 : 8) + (lay - 1) * 6, ramp = Math.min(60, len * 0.45);
+    const cut = q => q[0] < 2 || q[1] < 2 || q[0] > size - 2 || q[1] > size - 2; // 端點落在圖磚邊上：被切斷的，不是真的橋頭
+    const r0 = cut(P[0]) ? 0 : ramp, r1 = cut(P[n - 1]) ? 0 : ramp;
+    const zAt = d => { let k = 1; if (r0 && d < r0) k = Math.min(k, d / r0); if (r1 && len - d < r1) k = Math.min(k, (len - d) / r1); return Math.max(0.3, H * k * k * (3 - 2 * k)); };
+    const half = w / 2, TH = 1.4, PH = 1.0;
+    for (let i = 0; i < n - 1; i++) {
+      if (c.nv > 60000) { out.push(c); c = Chunk(); }
+      const a = P[i], b = P[i + 1], L = cum[i + 1] - cum[i]; if (L < 0.3) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy, ny = ux;
+      const za = zAt(cum[i]), zb = zAt(cum[i + 1]);
+      const pa = s => [a[0] + nx * half * s, a[1] + ny * half * s], pb = s => [b[0] + nx * half * s, b[1] + ny * half * s];
+      const [aL, aR, bL, bR] = [pa(1), pa(-1), pb(1), pb(-1)];
+      quad(c, [...aR, za], [...bR, zb], [...bL, zb], [...aL, za], [0, 0, 1], DECK_RGB); // 橋面
+      quad(c, [...aR, za - TH], [...bR, zb - TH], [...bR, zb], [...aR, za], [-nx, -ny, 0], SIDE_RGB); // 側面
+      quad(c, [...bL, zb - TH], [...aL, za - TH], [...aL, za], [...bL, zb], [nx, ny, 0], SIDE_RGB);
+      quad(c, [...aR, za - TH], [...aL, za - TH], [...bL, zb - TH], [...bR, zb - TH], [0, 0, -1], SIDE_RGB); // 底面
+      quad(c, [...aR, za], [...bR, zb], [...bR, zb + PH], [...aR, za + PH], [-nx, -ny, 0], RAIL_RGB); // 護欄
+      quad(c, [...bL, zb], [...aL, za], [...aL, za + PH], [...bL, zb + PH], [nx, ny, 0], RAIL_RGB);
+      // 橋墩：每 32 m 一支（用世界位置對齊，相鄰圖磚不會重複），寬橋面用一排兩支
+      for (let d = Math.ceil(cum[i] / 32) * 32; d < cum[i + 1]; d += 32) {
+        const t = (d - cum[i]) / L, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = zAt(d) - TH;
+        if (z < 2.5 || x < 0 || y < 0 || x >= size || y >= size) continue;
+        const offs = w >= 15 ? [-half * 0.5, half * 0.5] : [0];
+        for (const o of offs) {
+          const px = x + nx * o, py = y + ny * o, r = 0.9;
+          const C = [[r, r], [-r, r], [-r, -r], [r, -r]].map(([i2, j2]) => [px + ux * i2 + nx * j2, py + uy * i2 + ny * j2]);
+          for (let e = 0; e < 4; e++) {
+            const p = C[e], q = C[(e + 1) % 4], mx = (p[0] + q[0]) / 2 - px, my = (p[1] + q[1]) / 2 - py, ml = Math.hypot(mx, my);
+            quad(c, [...p, 0], [...q, 0], [...q, z], [...p, z], [mx / ml, my / ml, 0], PIER_RGB);
+          }
+        }
+      }
+    }
+    return c;
+  }
   function* buildTile(T) {
     const { z, x, y } = T, n = 2 ** z;
     const mx0 = x / n, my0 = y / n, latC = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
@@ -5736,6 +5810,24 @@ const City = (() => {
         const tri = triangulate(P), first = c.nv;
         for (const p of P) vert(c, p[0], p[1], h, -1, h, 0, 0, 1, col);
         for (let t = 0; t < tri.length; t++) c.idx[c.ni++] = first + tri[t];
+      }
+    }
+    // 高架道路：OSM 標成橋的快速道路、主要道路，畫成架在橋墩上的橋面與兩側護欄
+    if (T.z >= 14) {
+      const roads = [];
+      try { T.tile.querySourceFeatures(roads, { sourceLayer: 'transportation', filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', Object.keys(DECK_W)]]] }); } catch {}
+      yield;
+      const seenR = new Set();
+      for (const f of roads) {
+        const g = f.geometry; if (!g) continue;
+        const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        const cls = f.properties.class, w = DECK_W[cls], lay = Math.max(1, Math.min(4, +f.properties.layer || 1));
+        for (const line of lines) {
+          if (line.length < 2) continue;
+          const key = line.length + ':' + line[0][0].toFixed(6) + line[0][1].toFixed(6); if (seenR.has(key)) continue; seenR.add(key);
+          const P = line.map(toLocal);
+          c = viaduct(P, w, lay, T.size, c, out);
+        }
       }
     }
     if (c.ni) out.push(c);
