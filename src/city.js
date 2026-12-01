@@ -306,6 +306,44 @@ const City = (() => {
     }
     return c;
   }
+  /* ---------- 平面的高速公路、快速道路 ----------
+     路面本身是地圖上的線；這裡沿著兩側加紐澤西護欄（0.9 m 高的混凝土牆），雙向畫成一條線的再加中央分隔，
+     中央（或靠中央那側）每 45 m 一支路燈。座標同 viaduct：圖磚西北角為原點，單位公尺 */
+  const BARRIER_RGB = [196, 194, 188, 0], POLE_RGB = [120, 126, 132, 0];
+  function box(c, x, y, ux, uy, l, w, z0, z1, col) {
+    const nx = -uy, ny = ux, C = [[l, w], [-l, w], [-l, -w], [l, -w]].map(([i, j]) => [x + ux * i + nx * j, y + uy * i + ny * j]);
+    for (let e = 0; e < 4; e++) {
+      const p = C[e], q = C[(e + 1) % 4], mx = (p[0] + q[0]) / 2 - x, my = (p[1] + q[1]) / 2 - y, ml = Math.hypot(mx, my) || 1;
+      quad(c, [...p, z0], [...q, z0], [...q, z1], [...p, z1], [mx / ml, my / ml, 0], col);
+    }
+    quad(c, [...C[0], z1], [...C[1], z1], [...C[2], z1], [...C[3], z1], [0, 0, 1], col);
+  }
+  function freeway(P, w, oneway, size, c, out) {
+    const half = w / 2, offs = oneway ? [half, -half] : [half, -half, 0], BH = 0.9, BW = 0.25;
+    let run = 0;
+    for (let i = 0; i < P.length - 1; i++) {
+      if (c.nv > 60000) { out.push(c); c = Chunk(); }
+      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.3) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy, ny = ux;
+      for (const o of offs) {
+        const ax = a[0] + nx * o, ay = a[1] + ny * o, bx = b[0] + nx * o, by = b[1] + ny * o;
+        const aL = [ax + nx * BW, ay + ny * BW], aR = [ax - nx * BW, ay - ny * BW], bL = [bx + nx * BW, by + ny * BW], bR = [bx - nx * BW, by - ny * BW];
+        quad(c, [...aR, 0], [...bR, 0], [...bR, BH], [...aR, BH], [-nx, -ny, 0], BARRIER_RGB);
+        quad(c, [...bL, 0], [...aL, 0], [...aL, BH], [...bL, BH], [nx, ny, 0], BARRIER_RGB);
+        quad(c, [...aR, BH], [...bR, BH], [...bL, BH], [...aL, BH], [0, 0, 1], BARRIER_RGB);
+      }
+      // 路燈：雙向的在中央分隔，單向的在左側（靠中央那側），燈臂伸向車道
+      const po = oneway ? half : 0;
+      for (let d = Math.ceil(run / 45) * 45; d < run + L; d += 45) {
+        const t = (d - run) / L, x = a[0] + (b[0] - a[0]) * t + nx * po, y = a[1] + (b[1] - a[1]) * t + ny * po;
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        box(c, x, y, ux, uy, 0.12, 0.12, 0, 11, POLE_RGB);
+        for (const sd of oneway ? [-1] : [-1, 1]) box(c, x + nx * sd * 1.6, y + ny * sd * 1.6, nx, ny, 1.6, 0.07, 10.8, 11, POLE_RGB);
+      }
+      run += L;
+    }
+    return c;
+  }
   /* ---------- 森林 ----------
      每 GRID 公尺一格（對齊世界座標），格子落在林地裡就種一棵（位置、大小、顏色依格子亂數），
      手機每張圖磚最多 MAXT 棵。樹是低多邊形：一個六角錐樹冠，遠看就是一片顆粒感的林子 */
@@ -495,6 +533,25 @@ const City = (() => {
           const key = line.length + ':' + line[0][0].toFixed(6) + line[0][1].toFixed(6); if (seenR.has(key)) continue; seenR.add(key);
           const P = line.map(toLocal);
           c = viaduct(P, w, lay, T.size, c, out);
+        }
+      }
+    }
+    // 平面的高速公路、快速道路（OSM 的 motorway，或標了 expressway 的 trunk）：兩側護欄、中央分隔與路燈
+    if (T.z >= 14) {
+      const fw = [];
+      try { T.tile.querySourceFeatures(fw, { sourceLayer: 'transportation', filter: ['all', ['!', ['in', ['get', 'brunnel'], ['literal', ['bridge', 'tunnel']]]],
+        ['any', ['==', ['get', 'class'], 'motorway'], ['all', ['==', ['get', 'class'], 'trunk'], ['==', ['get', 'expressway'], 1]]]] }); } catch {}
+      yield;
+      const seenF = new Set();
+      for (const f of fw) {
+        const g = f.geometry; if (!g) continue;
+        const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        const pr = f.properties, oneway = pr.oneway === 1 || pr.oneway === -1 || pr.ramp === 1;
+        const w = pr.ramp === 1 ? 7 : (pr.class === 'motorway' ? 12 : 10) * (oneway ? 1 : 2);
+        for (const line of lines) {
+          if (line.length < 2) continue;
+          const key = line.length + ':' + line[0][0].toFixed(6) + line[0][1].toFixed(6); if (seenF.has(key)) continue; seenF.add(key);
+          c = freeway(line.map(toLocal), w, oneway, T.size, c, out);
         }
       }
     }

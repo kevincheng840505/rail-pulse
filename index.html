@@ -3126,17 +3126,22 @@ const trainLength = trip => { const L = liveryOf(trip); return (L.n * L.len + (L
 /* 上下行各走一條軌道：資料只有一條中心線，依行進方向往旁邊偏移半個軌距，會車時才不會疊在一起。
    台鐵、高鐵靠左行駛，捷運靠右 */
 const LEFT_HAND = { TRA: 1, THSR: 1 };
-function sideOffset(trip) {
+function sideOffset(trip, km) {
   if (trip._side == null) {
     const L = liveryOf(trip);
     trip._side = (LEFT_HAND[trip.sys] ? -1 : 1) * (L.w * EX / 2 + 0.9) / 1000; // 上下行之間留 1.8 m，彎道上平滑過的中心線偏一點也不會擦到
   }
-  // 待避中的列車（app.js 的 untangle）再往外移到待避線
-  return trip._sid ? trip._side + Math.sign(trip._side) * trip._sid : trip._side;
+  // 停站的列車（app.js 的 untangle）轉進月台股道。有給 km 時每節車廂各自沿轉轍曲線算，車尾才會跟著車頭轉過去
+  let sid = trip._sid;
+  const T = trip._turn;
+  if (T && km != null) { const u = Math.min(1, Math.max(0, Math.min((km - T.k0) / T.r, (T.k1 - km) / T.r))); sid = T.d * u * u * (3 - 2 * u); }
+  return sid ? trip._side + Math.sign(trip._side) * sid : trip._side;
 }
+// 每班車在每個車站分到第幾條月台股道（旅客要知道車門開在哪邊）
+const SLOT_MEM = new Map();
 function trackPoint(trip, km) {
   // 方向取前後各 12 公尺的連線，經過車站接點或轉角時不會突然轉向
-  const p = centerPoint(trip, km), a = centerPoint(trip, km - 0.012), b = centerPoint(trip, km + 0.012), o = sideOffset(trip);
+  const p = centerPoint(trip, km), a = centerPoint(trip, km - 0.012), b = centerPoint(trip, km + 0.012), o = sideOffset(trip, km);
   const h = Math.hypot(b.x - a.x, b.y - a.y) > 1e-6 ? Math.atan2(b.y - a.y, b.x - a.x) : p.heading;
   // 投影座標 y 軸朝南，o 為正時偏向行進方向的右側
   return { x: p.x - Math.sin(h) * o, y: p.y + Math.cos(h) * o, heading: h };
@@ -3451,6 +3456,29 @@ const PLATFORM = {
   MRT:  { h: 1.0,  w: 4.5, roof: '#CBD2D8', accent: null },
 };
 function platformSpec(trip) { return trip.sys === 'THSR' ? PLATFORM.THSR : trip.sys === 'TRA' ? PLATFORM.TRA : trip.sys === 'LRT' || /輕軌/.test(trip.type) ? PLATFORM.LRT : PLATFORM.MRT; }
+/* 車站的股道配置（台鐵、高鐵）：從中線往外是 本線（通過的車走）→ 月台股道 1 → 月台 → 月台股道 2 → 月台…
+   停站的車一定開進月台股道，月台兩邊都有車可以停（島式月台）；本線留給不停站、開過去的車。
+   大站（轉乘站、樞紐、下面名單）每個方向 2 條月台股道，小站 1 條。捷運、輕軌維持月台直接在本線旁 */
+const BIG_TRA = new Set(['基隆', '八堵', '七堵', '汐止', '南港', '松山', '臺北', '台北', '萬華', '板橋', '樹林', '鶯歌', '桃園', '中壢', '埔心', '湖口', '新竹', '竹北', '竹南', '苗栗', '豐原', '臺中', '台中', '新烏日', '成功', '彰化', '員林', '二水', '斗六', '嘉義', '新營', '善化', '臺南', '台南', '新左營', '左營', '高雄', '鳳山', '屏東', '潮州', '枋寮', '臺東', '台東', '知本', '玉里', '花蓮', '新城', '蘇澳新', '羅東', '宜蘭', '頭城', '福隆', '瑞芳', '岡山', '沙鹿', '大甲', '後龍', '追分', '三義']);
+const SLOT_GAP = 4.8; // 本線到第一條月台股道（公尺）
+function stationTracks(node, trip) {
+  if (trip.sys === 'THSR') return 1;
+  if (trip.sys !== 'TRA') return 0;
+  return BIG_TRA.has(node.name) || isHub(node) ? 2 : 1;
+}
+// 這個方向的股道與月台離中線多遠（公里）：T[0] 是本線，T[k] 是第 k 條月台股道，P[k-1] = [內緣, 外緣] 是它外側的月台
+function stationLayout(node, trip) {
+  const w = (trip.sys === 'THSR' ? 3.38 : trip.sys === 'TRA' ? 3.0 : liveryOf(trip).w) * EX, o0 = Math.abs(trip._side != null ? trip._side : sideOffset(trip)) * 1000, pw = platformSpec(trip).w;
+  const n = stationTracks(node, trip), T = [o0], P = [];
+  if (!n) { P.push([o0 + w / 2 + 0.25, o0 + w / 2 + 0.25 + pw]); return { n, T: T.map(v => v / 1000), P: P.map(q => q.map(v => v / 1000)) }; }
+  let t = o0 + SLOT_GAP;
+  for (let k = 1; k <= n; k++) {
+    T.push(t);
+    const a = t + w / 2 + 0.3, b = a + pw; P.push([a, b]);
+    t = b + 0.3 + w / 2;
+  }
+  return { n, T: T.map(v => v / 1000), P: P.map(q => q.map(v => v / 1000)) };
+}
 // 每座車站每個系統（或每條捷運線）挑一班停靠的列車當作畫月台的基準
 const REPS = new Map();
 function stationReps(node) {
@@ -3465,14 +3493,27 @@ function stationReps(node) {
   REPS.set(key, v); return v;
 }
 // 月台的幾何：s 是哪一側（與基準列車同向的那側為 sg）
-function platformGeom(node, trip, idx, s) {
-  const L = liveryOf(trip), spec = platformSpec(trip), len = trainLength(trip), kS = trip.cum[idx];
-  const o = Math.abs(sideOffset(trip)), sg = Math.sign(sideOffset(trip)) || 1, w = L.w * EX / 1000;
+function platformGeom(node, trip, idx, s, k = 1) {
+  const spec = platformSpec(trip), len = trainLength(trip), kS = trip.cum[idx];
+  const sg = Math.sign(sideOffset(trip)) || 1, Lay = stationLayout(node, trip), Pk = Lay.P[Math.min(k, Lay.P.length) - 1];
   const same = s === sg, [ka, kb] = same ? [kS - len - 0.006, kS + 0.006] : [kS - 0.006, kS + len + 0.006];
-  const inner = o + w / 2 + 0.00025, pw = spec.w / 1000, outer = inner + pw;
+  const inner = Pk[0], pw = Pk[1] - Pk[0], outer = Pk[1];
   const at = (k, lat) => { const f = railFrame(trip, k); return [f.x + f.nx * s * lat, f.y + f.ny * s * lat]; };
   const stairs = [0.35, 0.65].map(u => ka + (kb - ka) * u);
-  return { spec, kS, ka, kb, inner, pw, outer, same, sg, at, stairs, e: elevAt(trip, kS), base: elevAt(trip, kS) + spec.h };
+  return { spec, kS, ka, kb, inner, pw, outer, same, sg, at, stairs, e: elevAt(trip, kS), base: elevAt(trip, kS) + spec.h, Lay };
+}
+function platformTrack(trip, G, s, pk, P, mb, O) {
+  const g = (trip.sys === 'THSR' ? 0.72 : 0.54) * EX, T0 = G.Lay.T[0], Tk = G.Lay.T[pk], ramp = 0.12;
+  const k0 = G.ka - 0.01 - ramp, k1 = G.kb + 0.01 + ramp, e = G.e;
+  const ballast = mcol(mixHex('#8A847A', P.land, 0.25)), railSide = mcol('#5E6368'), railTop = mcol('#C2C7CC'), sleeper = mcol(mixHex('#B3AFA6', P.land, 0.2));
+  const sm = t => t * t * (3 - 2 * t), out = [];
+  for (let k = k0; k <= k1 + 1e-9; k += 0.005) {
+    const u = Math.min(1, (k - k0) / ramp, (k1 - k) / ramp), lat = (T0 + (Tk - T0) * sm(Math.max(0, u))) * s, f = railFrame(trip, k);
+    out.push([(f.x + f.nx * lat - O.x) * 1000, (f.y + f.ny * lat - O.y) * 1000, f.nx, f.ny, elevAt(trip, k)]);
+  }
+  loftPath(mb, out, [[-g - 1.5, -0.02], [g + 1.5, -0.02], [g + 1.0, 0.14], [-g - 1.0, 0.14]], () => ballast, false);
+  for (const rs of [-1, 1]) loftPath(mb, out, [[rs * g - 0.035, 0.18], [rs * g + 0.035, 0.18], [rs * g + 0.035, 0.3], [rs * g - 0.035, 0.3]], (i, j) => j === 2 ? railTop : railSide, false);
+  for (let i = 0; i < out.length; i += 1) { const [x, y, nx, ny, ez] = out[i]; for (let q = 0; q < 8; q += 2) slab(mb, x + ny * q * 0.6, y - nx * q * 0.6, ez + 0.12, nx, ny, g + 0.42, 0.13, 0.1, sleeper); }
 }
 function stationFeatures(node, trip, idx, P, mb, seen, O) {
   const spec = platformSpec(trip), sg = Math.sign(sideOffset(trip)) || 1, hub = isHub(node);
@@ -3480,8 +3521,11 @@ function stationFeatures(node, trip, idx, P, mb, seen, O) {
   const roof = mcol(mixHex(spec.roof, P.bld, 0.15)), yellow = mcol('#E8C547'), metal = mcol('#7A8288'), rail = mcol('#8A9096'), dark = mcol('#2E3338');
   const pt = (k, lat, s) => { const f = railFrame(trip, k); return [(f.x + f.nx * s * lat - O.x) * 1000, (f.y + f.ny * s * lat - O.y) * 1000]; };
   const path = (ka, kb, e, st = 0.005) => { const n = Math.max(1, Math.ceil((kb - ka) / st)), out = []; for (let i = 0; i <= n; i++) { const f = railFrame(trip, ka + (kb - ka) * i / n); out.push([(f.x - O.x) * 1000, (f.y - O.y) * 1000, f.nx, f.ny, e]); } return out; };
-  for (const s of [sg, -sg]) {
-    const G = platformGeom(node, trip, idx, s), { ka, kb, e } = G, H = spec.h, I = G.inner * 1000 * s, U = G.outer * 1000 * s, bz = e > 0 ? -0.6 : -e;
+  const NP = Math.max(1, stationTracks(node, trip));
+  for (const s of [sg, -sg]) for (let pk = 1; pk <= NP; pk++) {
+    const G = platformGeom(node, trip, idx, s, pk), { ka, kb, e } = G, H = spec.h, I = G.inner * 1000 * s, U = G.outer * 1000 * s, bz = e > 0 ? -0.6 : -e;
+    // 月台股道：從本線分出來（前後各 120 m 的轉轍段），沿著月台，再併回本線
+    if (pk <= G.Lay.n) platformTrack(trip, G, s, pk, P, mb, O);
     const m = v => v * s; // 往月台外側為正
     // 月台：側面、月台邊的白線與黃色導盲磚、主要地坪，邊緣倒角
     const sec = [[I, bz], [I, H - 0.12], [I + m(0.06), H], [I + m(0.3), H], [I + m(0.6), H], [U - m(0.08), H], [U, H - 0.1], [U, bz]];
@@ -3564,7 +3608,9 @@ function stationPeople(node, R, idx, m, out, cap) {
     const doorsOf = ev => {
       const pos = tripPos(ev.t, (ev.arr + ev.dep) / 2 + ev.off); if (!pos) return [];
       const w2 = liveryOf(ev.t).w * EX / 2000, sgt = Math.sign(sideOffset(ev.t)) || 1;
-      return trainDoors(ev.t, pos.km).map(dk => { const p = trackPoint(ev.t, dk), nx = -Math.sin(p.heading) * sgt, ny = Math.cos(p.heading) * sgt; return { x: p.x + nx * w2, y: p.y + ny * w2, nx, ny }; });
+      // 停在第幾條股道就用那條股道的位置；第二股道的車停在島式月台外側，開靠島式月台那一側的門（旅客都在第一座月台）
+      const Lt = stationLayout(node, ev.t), slot = Lt.n ? Math.min(Lt.n, SLOT_MEM.get(ev.t.idx + '|' + node.id) || 1) : 0, lat = Lt.T[slot] * sgt, dir = slot >= 2 ? -sgt : sgt;
+      return trainDoors(ev.t, pos.km).map(dk => { const f = railFrame(ev.t, dk), nx = f.nx * dir, ny = f.ny * dir; return { x: f.x + f.nx * lat + nx * w2, y: f.y + f.ny * lat + ny * w2, nx, ny }; });
     };
     // 下車：開門後一個接一個走出來，走向最近的樓梯
     for (const ev of recent) {
@@ -3853,10 +3899,7 @@ const STYLE = {
     // 透視感：半透明建築加上貼地的輪廓線
     { id: 'bld-edge', type: 'line', source: 'omt', 'source-layer': 'building', minzoom: 14,
       paint: { 'line-color': P0.bldEdge, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.5, 18, 1.4], 'line-opacity': 0.85 } },
-    // 近看時的城市小細節：街道名稱與店家、廟宇、學校等地標
-    { id: 'street-names', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 16,
-      layout: { 'text-field': NAME, 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'symbol-placement': 'line', 'text-letter-spacing': 0.1 },
-      paint: { 'text-color': P0.label, 'text-halo-color': P0.halo, 'text-halo-width': 1.5, 'text-opacity': 0.95 } },
+    // 近看時的城市小細節：店家、廟宇、學校等地標（路名不畫：貼在地上很雜，跟拍時也擋畫面）
     { id: 'poi', type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: 16.5, filter: ['has', 'name'],
       layout: { 'text-field': NAME, 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 7, 'symbol-sort-key': ['get', 'rank'] },
       paint: { 'text-color': P0.label, 'text-halo-color': P0.halo, 'text-halo-width': 1.5, 'text-opacity': 0.92 } },
@@ -3876,6 +3919,37 @@ const SAT_SRC = {
   esri: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 19,
     attribution: '影像 © Esri, Maxar, Earthstar Geographics' },
 };
+/* Esri 在山區、海岸（例如蘇花）高倍率常沒有影像，會回一張灰底寫「Map data not yet available」的圖。
+   近看用的衛星圖磚改走 esrifb://：加 blankTile=false 讓缺的圖磚回 404，缺就往上一級找（最多 6 級），
+   找到後裁出對應的那一塊放大，畫面上是稍糊的真實照片而不是一格格的提示字 */
+const ESRI_TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+const esriParents = new Map();
+function esriBlob(z, y, x, signal) {
+  const k = z + '/' + y + '/' + x;
+  let p = esriParents.get(k);
+  if (!p) {
+    p = fetch(ESRI_TILE + k + '?blankTile=false', { signal, mode: 'cors' }).then(r => r.ok && r.status !== 204 ? r.blob() : null).catch(e => { esriParents.delete(k); if (e && e.name === 'AbortError') throw e; return null; });
+    esriParents.set(k, p); if (esriParents.size > 160) esriParents.delete(esriParents.keys().next().value);
+  }
+  return p;
+}
+if (window.maplibregl && maplibregl.addProtocol) maplibregl.addProtocol('esrifb', async (params, ac) => {
+  const [z, y, x] = params.url.slice('esrifb://'.length).split('/').map(Number);
+  for (let d = 0; d <= 6 && z - d >= 0; d++) {
+    // 只有自己這一格會被取消；上一級的圖磚別的格子也在用，不跟著取消
+    const b = await esriBlob(z - d, y >> d, x >> d, d ? undefined : ac.signal);
+    if (!b || b.size < 200) continue;
+    if (!d) return { data: await b.arrayBuffer() };
+    const img = await createImageBitmap(b), n = 1 << d, sz = img.width / n;
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    g.drawImage(img, (x % n) * sz, (y % n) * sz, sz, sz, 0, 0, 256, 256); img.close && img.close();
+    const out = cv.convertToBlob ? await cv.convertToBlob({ type: 'image/jpeg', quality: 0.86 }) : await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.86));
+    return { data: await out.arrayBuffer() };
+  }
+  throw new Error('沒有衛星影像 ' + z + '/' + y + '/' + x);
+});
+if (window.maplibregl && maplibregl.addProtocol) SAT_SRC.esri.tiles = ['esrifb://{z}/{y}/{x}'];
 // 插畫風才有的圖層：真實地圖時隱藏
 const ART_LAYERS = ['wood', 'park', 'grass', 'hills', 'water', 'shore-shallow', 'shore-foam', 'road-case', 'roads', 'road-mark', 'buildings', 'bld-edge'];
 const Basemap = {
@@ -4527,7 +4601,7 @@ function applyLook(force) {
   set('hills', 'hillshade-shadow-color', P.hsShadow); set('hills', 'hillshade-highlight-color', P.hsHigh); set('hills', 'hillshade-accent-color', P.hsAccent);
   // 真實地圖：照片顏色很雜，地名一律白字深色外框才看得清楚
   const lab = Basemap.real ? (P.lit ? '#E8EEF2' : '#FFFFFF') : P.label, halo = Basemap.real ? '#10161C' : P.halo;
-  for (const l of ['places', 'street-names', 'poi']) { set(l, 'text-color', lab); set(l, 'text-halo-color', halo); }
+  for (const l of ['places', 'poi']) { set(l, 'text-color', lab); set(l, 'text-halo-color', halo); }
   if (Basemap.real) { const sp = Basemap.paint(P, W); for (const l of ['sat', 'sat-world']) for (const k in sp) set(l, k, sp[k]); }
   set('park', 'fill-color', P.wood); set('grass', 'fill-color', P.wood);
   // 海岸的浪花與淺水：入夜後跟著水面暗下來
@@ -4576,6 +4650,15 @@ function updatePositions() {
    - 一列停站、另一列同方向開過去（待避、會車）：停著的那列慢慢移到旁邊的待避線上，開過去之後再移回來 */
 const SIDING = 0.0048; // 待避線離本線的距離（公里）
 let untangleAt = 0;
+const NODE_REF = new Map(); // 每個車站第一次看到的列車方向，用來分上下行
+// 離最近的停靠站多遠（公里）：前一個停靠站（剛開出）或下一個停靠站（快進站），超過 r 就回傳 null
+function stopNear(t, pos, r) {
+  if (pos.atStation) return { i: pos.seg, d: 0 };
+  let best = null;
+  for (let j = pos.seg; j >= 0; j--) { if (t.times[j].stop) { const d = pos.km - t.cum[j]; if (d < r) best = { i: j, d }; break; } if (pos.km - t.cum[j] > r) break; }
+  for (let j = pos.seg + 1; j < t.nodes.length; j++) { if (t.times[j].stop) { const d = t.cum[j] - pos.km; if (d < r && (!best || d < best.d)) best = { i: j, d }; break; } if (t.cum[j] - pos.km > r) break; }
+  return best;
+}
 function untangle(list) {
   const now = performance.now(), dt = Math.min(1, (now - (untangleAt || now)) / 1000); untangleAt = now;
   const cell = new Map(), C = 0.5;
@@ -4600,33 +4683,42 @@ function untangle(list) {
     });
   }
   const live = drop.size ? list.filter(p => !drop.has(p)) : list;
-  // 2. 停站的列車分配股道：同一站、同方向停著好幾列，或有同方向的車在 1.5 公里內開過來／開出去，
-  //    停著的車各自移到一條待避線（1、2、3…），本線留給開過去的車。已經分到的股道不換（車子不會在站裡左右跳），
-  //    新停進來的拿最小的空股道。
-  const slotOf = new Map();
+  // 2. 台鐵、高鐵：進站前從本線轉進月台股道，開出後再轉回本線（車站配置見 scene.js 的 stationLayout）。
+  //    同一站、同方向同時有好幾列在站內時各分一條月台股道；已經分到的不換，新進站的拿最小的空股道
+  const APP = 0.6, groups = new Map();
   for (const p of live) {
-    if (!p.pos.atStation) continue;
-    let busy = false;
-    const mates = [];
-    around(p, q => {
-      if (q.trip.sys !== p.trip.sys || !sameWay(p, q)) return;
-      const d = dist(p, q);
-      if (q.pos.atStation && d < 0.45) { busy = true; mates.push(q); }
-      else if (!q.pos.atStation && d < 1.5) busy = true;
-    });
-    if (!busy) continue;
-    const taken = new Set(mates.map(q => slotOf.get(q.trip) ?? q.trip._slot).filter(v => v));
-    let sl = p.trip._slot;
-    if (!sl || taken.has(sl)) { sl = 1; while (taken.has(sl)) sl++; }
-    slotOf.set(p.trip, sl);
+    const t = p.trip; t._stopAt = null;
+    if (t.sys !== 'TRA' && t.sys !== 'THSR') continue;
+    const st = stopNear(t, p.pos, APP); if (!st) continue;
+    const node = t.nodes[st.i], ref = NODE_REF.get(node.id) ?? (NODE_REF.set(node.id, p.pos.heading), p.pos.heading);
+    let dh = Math.abs(p.pos.heading - ref) % (2 * Math.PI); if (dh > Math.PI) dh = 2 * Math.PI - dh;
+    const key = node.id + '|' + t.sys + '|' + (dh < Math.PI / 2 ? 1 : 0);
+    t._stopAt = { node, d: st.d, key, kS: t.cum[st.i] };
+    let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(t);
+  }
+  for (const g of groups.values()) {
+    const n = Math.max(1, stationTracks(g[0]._stopAt.node, g[0])), used = new Set();
+    // 先保留已經分到股道的（車站相同才算），再分給新來的
+    for (const t of g) if (t._slotKey === t._stopAt.key && t._slot && !used.has(t._slot) && t._slot <= n) used.add(t._slot); else t._slotKey = null;
+    for (const t of g) {
+      if (t._slotKey === t._stopAt.key) continue;
+      let sl = 1; while (used.has(sl) && sl < n) sl++;
+      used.add(sl); t._slot = sl; t._slotKey = t._stopAt.key;
+    }
   }
   for (const p of live) {
-    const t = p.trip, sl = slotOf.get(t) || 0;
-    t._slot = sl;
-    const cur = t._sid || 0, tgt = Math.min(sl, 3) * SIDING;
-    // 換股道大約 3 秒換完一條
-    t._sid = tgt > cur ? Math.min(tgt, cur + SIDING * dt / 3) : Math.max(tgt, cur - SIDING * dt / 3);
+    const t = p.trip;
+    if (!t._stopAt) { t._sid = 0; t._turn = null; t._slot = 0; t._slotKey = null; continue; }
+    // 跟 scene.js 的 platformTrack 同一條轉轍曲線：月台前後 120 m 從本線轉過去
+    const Lay = stationLayout(t._stopAt.node, t), kS = t._stopAt.kS, len = trainLength(t), km = p.pos.km;
+    const u = Math.min(1, Math.max(0, Math.min((km - (kS - len - 0.136)) / 0.12, (kS + 0.136 - km) / 0.12))), sm = u * u * (3 - 2 * u);
+    const dT = Lay.T[Math.min(t._slot, Lay.n)] - Lay.T[0];
+    t._sid = dT * sm; // 車頭的位置；每節車廂在 sideOffset 依 _turn 各自算
+    t._turn = { k0: kS - len - 0.136, k1: kS + 0.136, r: 0.12, d: dT };
+    if (SLOT_MEM.size > 3000) SLOT_MEM.clear();
+    SLOT_MEM.set(t.idx + '|' + t._stopAt.node.id, Math.min(t._slot, Lay.n));
   }
+  void dt;
   return live;
 }
 let lastCars = 0, lastDots = 0, bgLights = [];
@@ -4810,8 +4902,14 @@ function fixedShot(trip, pos, len, H) {
     let km = trip.cum[Math.min(j, trip.cum.length - 1)];
     if (km - pos.km > 1.2) km = pos.km + 0.5;
     // 站在月台上、車頭停的地方再往前一點，往列車來的方向看
-    const k = km + 0.02;
-    return { trip, view: S.view, km: k, pass: len + 0.08, pt: at(k, side * 6.5 * M), z: elevAt(trip, k) + 2.6 };
+    // 位置：這列車會停的那座月台中間（車站配置見 stationLayout；離站太遠時退回路邊 6.5 m）
+    const k = km + 0.02, node = trip.nodes[Math.min(j, trip.nodes.length - 1)];
+    let pt = at(k, side * 6.5 * M);
+    if (km - pos.km <= 1.2 && node) {
+      const Lay = stationLayout(node, trip), q = Lay.P[Math.max(0, Math.min(Lay.P.length, trip._slot || 1) - 1)], f = railFrame(trip, k), mid = (q[0] + q[1]) / 2 * side;
+      pt = { x: f.x + f.nx * mid, y: f.y + f.ny * mid };
+    }
+    return { trip, view: S.view, km: k, pass: len + 0.08, pt, z: elevAt(trip, k) + 2.6 };
   }
   if (S.view === 'rooftop') {
     // 前方 250 公尺附近，軌道兩側 25～70 公尺內最高的屋頂；沒有樓就站在 35 公尺高的地方
@@ -5752,6 +5850,44 @@ const City = (() => {
     }
     return c;
   }
+  /* ---------- 平面的高速公路、快速道路 ----------
+     路面本身是地圖上的線；這裡沿著兩側加紐澤西護欄（0.9 m 高的混凝土牆），雙向畫成一條線的再加中央分隔，
+     中央（或靠中央那側）每 45 m 一支路燈。座標同 viaduct：圖磚西北角為原點，單位公尺 */
+  const BARRIER_RGB = [196, 194, 188, 0], POLE_RGB = [120, 126, 132, 0];
+  function box(c, x, y, ux, uy, l, w, z0, z1, col) {
+    const nx = -uy, ny = ux, C = [[l, w], [-l, w], [-l, -w], [l, -w]].map(([i, j]) => [x + ux * i + nx * j, y + uy * i + ny * j]);
+    for (let e = 0; e < 4; e++) {
+      const p = C[e], q = C[(e + 1) % 4], mx = (p[0] + q[0]) / 2 - x, my = (p[1] + q[1]) / 2 - y, ml = Math.hypot(mx, my) || 1;
+      quad(c, [...p, z0], [...q, z0], [...q, z1], [...p, z1], [mx / ml, my / ml, 0], col);
+    }
+    quad(c, [...C[0], z1], [...C[1], z1], [...C[2], z1], [...C[3], z1], [0, 0, 1], col);
+  }
+  function freeway(P, w, oneway, size, c, out) {
+    const half = w / 2, offs = oneway ? [half, -half] : [half, -half, 0], BH = 0.9, BW = 0.25;
+    let run = 0;
+    for (let i = 0; i < P.length - 1; i++) {
+      if (c.nv > 60000) { out.push(c); c = Chunk(); }
+      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.3) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy, ny = ux;
+      for (const o of offs) {
+        const ax = a[0] + nx * o, ay = a[1] + ny * o, bx = b[0] + nx * o, by = b[1] + ny * o;
+        const aL = [ax + nx * BW, ay + ny * BW], aR = [ax - nx * BW, ay - ny * BW], bL = [bx + nx * BW, by + ny * BW], bR = [bx - nx * BW, by - ny * BW];
+        quad(c, [...aR, 0], [...bR, 0], [...bR, BH], [...aR, BH], [-nx, -ny, 0], BARRIER_RGB);
+        quad(c, [...bL, 0], [...aL, 0], [...aL, BH], [...bL, BH], [nx, ny, 0], BARRIER_RGB);
+        quad(c, [...aR, BH], [...bR, BH], [...bL, BH], [...aL, BH], [0, 0, 1], BARRIER_RGB);
+      }
+      // 路燈：雙向的在中央分隔，單向的在左側（靠中央那側），燈臂伸向車道
+      const po = oneway ? half : 0;
+      for (let d = Math.ceil(run / 45) * 45; d < run + L; d += 45) {
+        const t = (d - run) / L, x = a[0] + (b[0] - a[0]) * t + nx * po, y = a[1] + (b[1] - a[1]) * t + ny * po;
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        box(c, x, y, ux, uy, 0.12, 0.12, 0, 11, POLE_RGB);
+        for (const sd of oneway ? [-1] : [-1, 1]) box(c, x + nx * sd * 1.6, y + ny * sd * 1.6, nx, ny, 1.6, 0.07, 10.8, 11, POLE_RGB);
+      }
+      run += L;
+    }
+    return c;
+  }
   /* ---------- 森林 ----------
      每 GRID 公尺一格（對齊世界座標），格子落在林地裡就種一棵（位置、大小、顏色依格子亂數），
      手機每張圖磚最多 MAXT 棵。樹是低多邊形：一個六角錐樹冠，遠看就是一片顆粒感的林子 */
@@ -5941,6 +6077,25 @@ const City = (() => {
           const key = line.length + ':' + line[0][0].toFixed(6) + line[0][1].toFixed(6); if (seenR.has(key)) continue; seenR.add(key);
           const P = line.map(toLocal);
           c = viaduct(P, w, lay, T.size, c, out);
+        }
+      }
+    }
+    // 平面的高速公路、快速道路（OSM 的 motorway，或標了 expressway 的 trunk）：兩側護欄、中央分隔與路燈
+    if (T.z >= 14) {
+      const fw = [];
+      try { T.tile.querySourceFeatures(fw, { sourceLayer: 'transportation', filter: ['all', ['!', ['in', ['get', 'brunnel'], ['literal', ['bridge', 'tunnel']]]],
+        ['any', ['==', ['get', 'class'], 'motorway'], ['all', ['==', ['get', 'class'], 'trunk'], ['==', ['get', 'expressway'], 1]]]] }); } catch {}
+      yield;
+      const seenF = new Set();
+      for (const f of fw) {
+        const g = f.geometry; if (!g) continue;
+        const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        const pr = f.properties, oneway = pr.oneway === 1 || pr.oneway === -1 || pr.ramp === 1;
+        const w = pr.ramp === 1 ? 7 : (pr.class === 'motorway' ? 12 : 10) * (oneway ? 1 : 2);
+        for (const line of lines) {
+          if (line.length < 2) continue;
+          const key = line.length + ':' + line[0][0].toFixed(6) + line[0][1].toFixed(6); if (seenF.has(key)) continue; seenF.add(key);
+          c = freeway(line.map(toLocal), w, oneway, T.size, c, out);
         }
       }
     }
