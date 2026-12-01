@@ -157,6 +157,10 @@ const Basemap = {
      入夜後城鎮與道路亮起暖色燈光，從高處看就是一片夜景 */
   ensureLand() {
     if (!map || map.getLayer('urban')) return;
+    // 地面底色：低解析度（最多 z13）的衛星照片放大使用，刻意糊掉只取顏色，
+    // 遠看田野、山林、河床都有真實的色塊變化，上面再疊向量的道路、水面、建築與樹
+    if (!map.getSource('sat-soft')) map.addSource('sat-soft', { ...SAT_SRC.esri, maxzoom: 13 });
+    map.addLayer({ id: 'sat-soft', type: 'raster', source: 'sat-soft', paint: { 'raster-opacity': 0.9, 'raster-saturation': 0.1, 'raster-contrast': 0.05, 'raster-fade-duration': 200, 'raster-resampling': 'linear' } }, 'wood');
     map.addLayer({ id: 'urban', type: 'fill', source: 'omt', 'source-layer': 'landuse', minzoom: 8,
       filter: ['in', ['get', 'class'], ['literal', ['residential', 'commercial', 'industrial', 'retail', 'suburb', 'neighbourhood', 'quarter']]],
       paint: { 'fill-color': '#C9C1B4', 'fill-opacity': 0.75 } }, 'hills');
@@ -174,13 +178,15 @@ const Basemap = {
     set('bg', 'background-color', c('#2E5D7E', '#040A12', 'sea'));
     set('land', 'fill-color', c('#B9BE95', '#0E1418', 'land'));
     set('county', 'line-color', c('#8E9474', '#1A232B', 'edge'));
-    set('wood', 'fill-color', c('#4F7344', '#0A140F', 'wood')); set('wood', 'fill-opacity', 0.92);
+    set('wood', 'fill-color', c('#4F7344', '#0A140F', 'wood')); set('wood', 'fill-opacity', 0.35);
+    // 衛星底色：入夜後跟著壓暗；林地、草地、城鎮的顏色只薄薄一層幫照片調色
+    { const sp = Basemap.paint(P, W); set('sat-soft', 'raster-brightness-max', sp['raster-brightness-max'] * 0.95); set('sat-soft', 'raster-saturation', sp['raster-saturation'] + 0.2); }
     set('park', 'fill-color', c('#6E9258', '#0C1711', 'wood'));
-    set('grass', 'fill-color', c('#A6B97E', '#121A14', 'wood')); set('grass', 'fill-opacity', 0.7);
+    set('grass', 'fill-color', c('#A6B97E', '#121A14', 'wood')); set('grass', 'fill-opacity', 0.25);
     set('water', 'fill-color', c('#3C6D90', '#06111D', 'water'));
-    set('urban', 'fill-color', c('#CBC3B5', '#3A2A1A', 'land')); set('urban', 'fill-opacity', 0.55 + n * 0.3);
+    set('urban', 'fill-color', c('#CBC3B5', '#3A2A1A', 'land')); set('urban', 'fill-opacity', 0.3 + n * 0.5);
     // 柏油路：深灰路面、淺色路緣；入夜後路面靠路燈的暖光
-    set('roads', 'line-color', c('#7D8085', '#2A241E', 'road')); set('road-case', 'line-color', c('#C9C6BC', '#1C1A17', 'edge'));
+    set('roads', 'line-color', c('#5F6368', '#2A241E', 'road')); set('road-case', 'line-color', c('#C9C6BC', '#1C1A17', 'edge'));
     set('road-mark', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 16, 0, 16.8, 0.8 - n * 0.5]);
     set('road-lights', 'line-opacity', n * 0.85 * (1 - wet * 0.3));
     set('hills', 'hillshade-exaggeration', 0.85);
@@ -194,7 +200,7 @@ const Basemap = {
     if (real) this.ensure();
     if (land) this.ensureLand();
     for (const l of ['sat', 'sat-world']) try { map.setLayoutProperty(l, 'visibility', vis(real)); } catch {}
-    for (const l of ['urban', 'road-lights']) try { map.setLayoutProperty(l, 'visibility', vis(land)); } catch {}
+    for (const l of ['urban', 'road-lights', 'sat-soft']) try { map.setLayoutProperty(l, 'visibility', vis(land)); } catch {}
     // 地景模式的山影在省電畫質也開（山影本身不貴，貴的是 3D 地形）
     for (const l of ART_LAYERS) try { map.setLayoutProperty(l, 'visibility', vis(!real && (l !== 'hills' || !Quality.low || land) && (!/^b/.test(l) || S.buildings))); } catch {}
     if (!land) try { map.setPaintProperty('hills', 'hillshade-exaggeration', 0.55); map.setPaintProperty('wood', 'fill-opacity', 0.6); map.setPaintProperty('grass', 'fill-opacity', 0.35); } catch {}
@@ -817,42 +823,56 @@ const SIDING = 0.0048; // 待避線離本線的距離（公里）
 let untangleAt = 0;
 function untangle(list) {
   const now = performance.now(), dt = Math.min(1, (now - (untangleAt || now)) / 1000); untangleAt = now;
-  const cell = new Map(), key = (x, y) => Math.floor(x / 0.3) + ',' + Math.floor(y / 0.3);
-  for (const p of list) { p.trip._sidT = 0; const k = key(p.pos.x, p.pos.y); let a = cell.get(k); if (!a) cell.set(k, a = []); a.push(p); }
+  const cell = new Map(), C = 0.5;
+  for (const p of list) { const k = Math.floor(p.pos.x / C) + ',' + Math.floor(p.pos.y / C); let a = cell.get(k); if (!a) cell.set(k, a = []); a.push(p); }
+  const around = (p, fn) => {
+    const cx = Math.floor(p.pos.x / C), cy = Math.floor(p.pos.y / C);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = cell.get((cx + i) + ',' + (cy + j)); if (a) for (const q of a) if (q !== p) fn(q); }
+  };
+  const sameWay = (p, q) => { let dh = Math.abs(p.pos.heading - q.pos.heading) % (2 * Math.PI); if (dh > Math.PI) dh = 2 * Math.PI - dh; return dh < 1.2; };
+  const dist = (p, q) => Math.hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y);
+  // 1. 重複的班次：同方向、兩列都在跑卻不到一個車長（或幾乎同一點）→ 只留一列
   const drop = new Set();
+  const score = t => (t === S.follow ? 4 : 0) + (t.live ? 2 : 0);
   for (const p of list) {
     if (drop.has(p)) continue;
-    const cx = Math.floor(p.pos.x / 0.3), cy = Math.floor(p.pos.y / 0.3);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const a = cell.get((cx + i) + ',' + (cy + j)); if (!a) continue;
-      for (const q of a) {
-        if (q === p || drop.has(q) || q.trip.sys !== p.trip.sys) continue;
-        let dh = Math.abs(p.pos.heading - q.pos.heading) % (2 * Math.PI); if (dh > Math.PI) dh = 2 * Math.PI - dh;
-        if (dh > 0.7) continue; // 反方向：本來就各走一股道
-        const d = Math.hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y);
-        const len = Math.max(trainLength(p.trip), trainLength(q.trip)) + 0.03;
-        // 兩列都在跑卻在一個車長內：一定是同一列車的重複資料
-        if ((d < 0.008 && p.pos.atStation === q.pos.atStation) || (!p.pos.atStation && !q.pos.atStation && d < len)) {
-          // 重複的班次：留跟拍中的、即時資料的、車次小的
-          const score = t => (t === S.follow ? 4 : 0) + (t.live ? 2 : 0);
-          const lose = score(q.trip) > score(p.trip) || (score(q.trip) === score(p.trip) && q.trip.idx < p.trip.idx) ? p : q;
-          drop.add(lose); if (lose === p) break; continue;
-        }
-        if (d > len) continue;
-        // 待避：停著的移到待避線；兩列都停著就讓後到（剩下停站時間長）的那列移過去
-        const w = p.pos.atStation && !q.pos.atStation ? p : q.pos.atStation && !p.pos.atStation ? q
-          : p.pos.atStation ? (p.pos.dwell < q.pos.dwell ? p : q) : null;
-        if (w) w.trip._sidT = 1;
+    around(p, q => {
+      if (drop.has(p) || drop.has(q) || q.trip.sys !== p.trip.sys || !sameWay(p, q)) return;
+      const d = dist(p, q), len = Math.max(trainLength(p.trip), trainLength(q.trip)) + 0.03;
+      if ((d < 0.008 && p.pos.atStation === q.pos.atStation) || (!p.pos.atStation && !q.pos.atStation && d < len)) {
+        drop.add(score(q.trip) > score(p.trip) || (score(q.trip) === score(p.trip) && q.trip.idx < p.trip.idx) ? p : q);
       }
-      if (drop.has(p)) break;
-    }
+    });
   }
-  for (const p of list) {
-    const t = p.trip, cur = t._sid || 0, tgt = t._sidT * SIDING;
-    // 移過去要在進站前慢慢偏過去，大約 4 秒換完一股道
-    t._sid = tgt > cur ? Math.min(tgt, cur + SIDING * dt / 4) : Math.max(tgt, cur - SIDING * dt / 4);
+  const live = drop.size ? list.filter(p => !drop.has(p)) : list;
+  // 2. 停站的列車分配股道：同一站、同方向停著好幾列，或有同方向的車在 1.5 公里內開過來／開出去，
+  //    停著的車各自移到一條待避線（1、2、3…），本線留給開過去的車。已經分到的股道不換（車子不會在站裡左右跳），
+  //    新停進來的拿最小的空股道。
+  const slotOf = new Map();
+  for (const p of live) {
+    if (!p.pos.atStation) continue;
+    let busy = false;
+    const mates = [];
+    around(p, q => {
+      if (q.trip.sys !== p.trip.sys || !sameWay(p, q)) return;
+      const d = dist(p, q);
+      if (q.pos.atStation && d < 0.45) { busy = true; mates.push(q); }
+      else if (!q.pos.atStation && d < 1.5) busy = true;
+    });
+    if (!busy) continue;
+    const taken = new Set(mates.map(q => slotOf.get(q.trip) ?? q.trip._slot).filter(v => v));
+    let sl = p.trip._slot;
+    if (!sl || taken.has(sl)) { sl = 1; while (taken.has(sl)) sl++; }
+    slotOf.set(p.trip, sl);
   }
-  return drop.size ? list.filter(p => !drop.has(p)) : list;
+  for (const p of live) {
+    const t = p.trip, sl = slotOf.get(t) || 0;
+    t._slot = sl;
+    const cur = t._sid || 0, tgt = Math.min(sl, 3) * SIDING;
+    // 換股道大約 3 秒換完一條
+    t._sid = tgt > cur ? Math.min(tgt, cur + SIDING * dt / 3) : Math.max(tgt, cur - SIDING * dt / 3);
+  }
+  return live;
 }
 let lastCars = 0, lastDots = 0, bgLights = [];
 function pushTrains(force) {

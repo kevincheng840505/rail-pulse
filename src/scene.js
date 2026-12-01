@@ -72,7 +72,7 @@ const LEFT_HAND = { TRA: 1, THSR: 1 };
 function sideOffset(trip) {
   if (trip._side == null) {
     const L = liveryOf(trip);
-    trip._side = (LEFT_HAND[trip.sys] ? -1 : 1) * (L.w * EX / 2 + 0.5) / 1000;
+    trip._side = (LEFT_HAND[trip.sys] ? -1 : 1) * (L.w * EX / 2 + 0.9) / 1000; // 上下行之間留 1.8 m，彎道上平滑過的中心線偏一點也不會擦到
   }
   // 待避中的列車（app.js 的 untangle）再往外移到待避線
   return trip._sid ? trip._side + Math.sign(trip._side) * trip._sid : trip._side;
