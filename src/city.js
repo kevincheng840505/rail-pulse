@@ -4,7 +4,7 @@
    窗戶由著色器依「樓層 × 窗格」畫出來（不增加三角形），入夜後隨機亮燈，深夜慢慢熄掉一些，偶爾有幾扇開開關關。
    遠處的窗格小於一個像素時改畫平均顏色，不會閃爍成摩爾紋。
    OSM 沒有高度的建築（圖磚給預設 5 公尺）依面積推估樓層，整片街區才不會一樣高。
-   跟拍列車時，列車與鏡頭之間的大樓變半透明（像 X 光），整座城市仍然是實心的。
+   跟拍列車時，畫面上擋在列車前面的大樓變半透明（像 X 光），整座城市仍然是實心的。
    地標：台北 101、高雄 85 大樓、淡江大橋、高雄流行音樂中心、大港橋用 Blender 做的精細模型（tools/blender/landmarks.py），
    擺在真實位置上，並把同一位置的 OSM 建物藏起來。 */
 const City = (() => {
@@ -38,7 +38,7 @@ const City = (() => {
   const VS = `
     uniform mat4 u_pm; uniform vec3 u_light; uniform vec3 u_lc; uniform float u_li; uniform vec2 u_fog;
     attribute vec3 a_pos; attribute vec2 a_uh; attribute vec4 a_n; attribute vec4 a_c;
-    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof;
+    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof; varying vec4 v_clip;
     void main() {
       vec3 n = normalize(a_n.xyz);
       float d = max(dot(n, u_light), 0.0);
@@ -48,12 +48,14 @@ const City = (() => {
       v_sp = pow(max(dot(n, hv), 0.0), 18.0) * 0.18 * clamp(u_li * 3.0, 0.0, 1.0);
       v_loc = a_pos; v_u = a_uh.x; v_h = a_uh.y; v_c = a_c; v_roof = step(0.7, n.z);
       gl_Position = u_pm * vec4(a_pos, 1.0);
+      v_clip = gl_Position;
       v_fog = smoothstep(u_fog.x, u_fog.y, gl_Position.w);
     }`;
   const FS = `
     uniform float u_size; uniform float u_night; uniform float u_lit; uniform float u_t; uniform vec3 u_lc; uniform vec3 u_fogc; uniform float u_alpha;
-    uniform vec2 u_fa; uniform vec2 u_fb; uniform float u_xr; uniform vec3 u_tint;
-    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof;
+    uniform vec4 u_tc; uniform float u_xr; uniform float u_asp; uniform vec3 u_tint;
+    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof; varying vec4 v_clip;
+    ${XRAY_GLSL}
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       if (v_loc.x < 0.0 || v_loc.y < 0.0 || v_loc.x >= u_size || v_loc.y >= u_size) discard;
@@ -100,14 +102,9 @@ const City = (() => {
         col = mix(avg, patt, detail);
       }
       col = mix(col, u_fogc, v_fog);
-      // 跟拍：列車與鏡頭之間的大樓變半透明
+      // 跟拍：畫面上擋在列車前面的大樓變半透明
       float a = u_alpha;
-      if (u_xr > 0.0) {
-        vec2 ab = u_fb - u_fa, ap = v_loc.xy - u_fa;
-        float t = clamp(dot(ap, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
-        float d = length(ap - ab * t);
-        a *= mix(0.22, 1.0, smoothstep(u_xr, u_xr * 1.5, d));
-      }
+      if (u_xr > 0.0) a *= xray(v_clip, u_tc, u_xr, u_asp);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);
     }`;
   function compile(g) {
@@ -126,7 +123,7 @@ const City = (() => {
     g.linkProgram(p);
     if (!g.getProgramParameter(p, g.LINK_STATUS)) { console.warn('城市著色器連結失敗', g.getProgramInfoLog(p)); return null; }
     const U = n => g.getUniformLocation(p, n);
-    return { p, u: Object.fromEntries('pm light lc li fog size night lit t fogc alpha fa fb xr tint'.split(' ').map(n => [n, U('u_' + n)])),
+    return { p, u: Object.fromEntries('pm light lc li fog size night lit t fogc alpha tc xr asp tint'.split(' ').map(n => [n, U('u_' + n)])),
       a: ['a_pos', 'a_uh', 'a_n', 'a_c'].map(n => g.getAttribLocation(p, n)) };
   }
 
@@ -338,18 +335,6 @@ const City = (() => {
   Blend.onload(name => { if (name === 'landmarks' && map) map.triggerRepaint(); });
 
   /* ---------- 繪製 ---------- */
-  function focusPoints(T) {
-    // 跟拍中的列車位置，與往鏡頭方向 0.6 倍水平距離的點（圖磚本地座標）
-    if (!S.follow || S.followPaused || map.getZoom() < 14.5) return null;
-    try {
-      const pos = tripPos(S.follow, curMin()); if (!pos) return null;
-      const ll = unproj(pos.x, pos.y), a = maplibregl.MercatorCoordinate.fromLngLat(ll);
-      const cam = map.getFreeCameraOptions().position; if (!cam) return null;
-      const n = 2 ** T.z, mx0 = T.x / n, my0 = T.y / n;
-      const ax = (a.x - mx0) / T.s, ay = (a.y - my0) / T.s, bx = ax + ((cam.x - a.x) / T.s) * 0.65, by = ay + ((cam.y - a.y) / T.s) * 0.65;
-      return [ax, ay, bx, by];
-    } catch { return null; }
-  }
   const layer = {
     id: 'city-bld', type: 'custom', renderingMode: '3d',
     onAdd(m, g) { gl = g; prog = compile(g); },
@@ -385,6 +370,8 @@ const City = (() => {
       const tint = night > 0 ? [1 - night * 0.72, 1 - night * 0.68, 1 - night * 0.58] : [1, 1, 1];
       g.uniform3f(U.tint, tint[0], tint[1], tint[2]);
       g.uniform1f(U.alpha, 1);
+      const xr = GL3D.focusClip(matrix);
+      if (xr) { g.uniform4f(U.tc, xr.tc[0], xr.tc[1], xr.tc[2], xr.tc[3]); g.uniform1f(U.xr, xr.r); g.uniform1f(U.asp, xr.asp); } else g.uniform1f(U.xr, 0);
       g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.depthMask(true); g.disable(g.CULL_FACE);
       g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
       const [aP, aU, aN, aC] = prog.a;
@@ -392,8 +379,6 @@ const City = (() => {
       for (const T of list) {
         g.uniformMatrix4fv(U.pm, false, new Float32Array(PlaneGLmul(matrix, T.m)));
         g.uniform1f(U.size, T.size);
-        const fp = focusPoints(T);
-        if (fp) { g.uniform2f(U.fa, fp[0], fp[1]); g.uniform2f(U.fb, fp[2], fp[3]); g.uniform1f(U.xr, 70); } else g.uniform1f(U.xr, 0);
         for (const c of T.chunks) {
           g.bindBuffer(g.ARRAY_BUFFER, c.vb);
           g.vertexAttribPointer(aP, 3, g.FLOAT, false, STRIDE, 0);
@@ -417,7 +402,7 @@ const City = (() => {
       const dkm = Math.hypot((L.ll[0] - c.lng) * 102, (L.ll[1] - c.lat) * 110.6);
       if (dkm > Math.max(4, far)) continue;
       const mesh = lmMesh(L, night); if (!mesh) continue;
-      if (!p) p = GL3D.begin(g);
+      if (!p) { p = GL3D.begin(g); GL3D.xray(g, p, GL3D.focusClip(matrix)); }
       let alt = 0;
       if (terrainOn) try { alt = map.queryTerrainElevation(L.ll) || 0; } catch {}
       GL3D.draw(g, p, mesh, matrix, GL3D.model(L.ll, alt, Math.PI / 2));
