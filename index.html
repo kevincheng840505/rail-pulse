@@ -3912,6 +3912,10 @@ const Basemap = {
      入夜後城鎮與道路亮起暖色燈光，從高處看就是一片夜景 */
   ensureLand() {
     if (!map || map.getLayer('urban')) return;
+    // 地面底色：低解析度（最多 z13）的衛星照片放大使用，刻意糊掉只取顏色，
+    // 遠看田野、山林、河床都有真實的色塊變化，上面再疊向量的道路、水面、建築與樹
+    if (!map.getSource('sat-soft')) map.addSource('sat-soft', { ...SAT_SRC.esri, maxzoom: 13 });
+    map.addLayer({ id: 'sat-soft', type: 'raster', source: 'sat-soft', paint: { 'raster-opacity': 0.9, 'raster-saturation': 0.1, 'raster-contrast': 0.05, 'raster-fade-duration': 200, 'raster-resampling': 'linear' } }, 'wood');
     map.addLayer({ id: 'urban', type: 'fill', source: 'omt', 'source-layer': 'landuse', minzoom: 8,
       filter: ['in', ['get', 'class'], ['literal', ['residential', 'commercial', 'industrial', 'retail', 'suburb', 'neighbourhood', 'quarter']]],
       paint: { 'fill-color': '#C9C1B4', 'fill-opacity': 0.75 } }, 'hills');
@@ -3929,13 +3933,15 @@ const Basemap = {
     set('bg', 'background-color', c('#2E5D7E', '#040A12', 'sea'));
     set('land', 'fill-color', c('#B9BE95', '#0E1418', 'land'));
     set('county', 'line-color', c('#8E9474', '#1A232B', 'edge'));
-    set('wood', 'fill-color', c('#4F7344', '#0A140F', 'wood')); set('wood', 'fill-opacity', 0.92);
+    set('wood', 'fill-color', c('#4F7344', '#0A140F', 'wood')); set('wood', 'fill-opacity', 0.35);
+    // 衛星底色：入夜後跟著壓暗；林地、草地、城鎮的顏色只薄薄一層幫照片調色
+    { const sp = Basemap.paint(P, W); set('sat-soft', 'raster-brightness-max', sp['raster-brightness-max'] * 0.95); set('sat-soft', 'raster-saturation', sp['raster-saturation'] + 0.2); }
     set('park', 'fill-color', c('#6E9258', '#0C1711', 'wood'));
-    set('grass', 'fill-color', c('#A6B97E', '#121A14', 'wood')); set('grass', 'fill-opacity', 0.7);
+    set('grass', 'fill-color', c('#A6B97E', '#121A14', 'wood')); set('grass', 'fill-opacity', 0.25);
     set('water', 'fill-color', c('#3C6D90', '#06111D', 'water'));
-    set('urban', 'fill-color', c('#CBC3B5', '#3A2A1A', 'land')); set('urban', 'fill-opacity', 0.55 + n * 0.3);
+    set('urban', 'fill-color', c('#CBC3B5', '#3A2A1A', 'land')); set('urban', 'fill-opacity', 0.3 + n * 0.5);
     // 柏油路：深灰路面、淺色路緣；入夜後路面靠路燈的暖光
-    set('roads', 'line-color', c('#7D8085', '#2A241E', 'road')); set('road-case', 'line-color', c('#C9C6BC', '#1C1A17', 'edge'));
+    set('roads', 'line-color', c('#5F6368', '#2A241E', 'road')); set('road-case', 'line-color', c('#C9C6BC', '#1C1A17', 'edge'));
     set('road-mark', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 16, 0, 16.8, 0.8 - n * 0.5]);
     set('road-lights', 'line-opacity', n * 0.85 * (1 - wet * 0.3));
     set('hills', 'hillshade-exaggeration', 0.85);
@@ -3949,7 +3955,7 @@ const Basemap = {
     if (real) this.ensure();
     if (land) this.ensureLand();
     for (const l of ['sat', 'sat-world']) try { map.setLayoutProperty(l, 'visibility', vis(real)); } catch {}
-    for (const l of ['urban', 'road-lights']) try { map.setLayoutProperty(l, 'visibility', vis(land)); } catch {}
+    for (const l of ['urban', 'road-lights', 'sat-soft']) try { map.setLayoutProperty(l, 'visibility', vis(land)); } catch {}
     // 地景模式的山影在省電畫質也開（山影本身不貴，貴的是 3D 地形）
     for (const l of ART_LAYERS) try { map.setLayoutProperty(l, 'visibility', vis(!real && (l !== 'hills' || !Quality.low || land) && (!/^b/.test(l) || S.buildings))); } catch {}
     if (!land) try { map.setPaintProperty('hills', 'hillshade-exaggeration', 0.55); map.setPaintProperty('wood', 'fill-opacity', 0.6); map.setPaintProperty('grass', 'fill-opacity', 0.35); } catch {}
