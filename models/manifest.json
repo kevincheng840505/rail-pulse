@@ -27,10 +27,26 @@
  "lm-c": {
   "models": [
    "lm-tcg",
-   "lm-longteng"
+   "lm-longteng",
+   "lm-tcnew",
+   "lm-cityhall",
+   "lm-luce",
+   "lm-ntmofa",
+   "lm-baseball",
+   "lm-lihpao",
+   "lm-gaomei",
+   "lm-daan",
+   "lm-shengxing",
+   "lm-cape",
+   "lm-buddha",
+   "lm-lukang",
+   "lm-jiji",
+   "lm-cien",
+   "lm-xiluo",
+   "lm-beigang"
   ],
-  "tris": 2576,
-  "bytes": 23210
+  "tris": 26012,
+  "bytes": 222367
  },
  "lm-e": {
   "models": [
