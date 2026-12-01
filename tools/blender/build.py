@@ -37,8 +37,8 @@ def groups():
 
 
 def LM_MODULES():
-    import landmarks3
-    return [landmarks3]
+    import landmarks3, landmarks4
+    return [landmarks3, landmarks4]
 
 
 manifest = {}
