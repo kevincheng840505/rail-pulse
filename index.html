@@ -4719,8 +4719,7 @@ function viewCamera(trip, pos, now, dt) {
   }
   // 讓攝影機相對注視點的位置平滑變化（彎道時鏡頭慢慢轉，不會跳）
   if (anchor) {
-    let rel = { x: from.x - to.x, y: from.y - to.y, z: fa - ta };
-    if (anchor === 'to') rel = avoidOcclusion(trip, pos, to, ta, rel, now);
+    const rel = { x: from.x - to.x, y: from.y - to.y, z: fa - ta };
     if (!S.rel) S.rel = rel;
     else { const k = 1 - Math.exp(-dt / 450); for (const c of ['x', 'y', 'z']) S.rel[c] += (rel[c] - S.rel[c]) * k; }
     if (anchor === 'to') { from = { x: to.x + S.rel.x, y: to.y + S.rel.y }; fa = ta + S.rel.z; }
@@ -4740,42 +4739,6 @@ function viewCamera(trip, pos, now, dt) {
     return camFromTo(fl, drop + el + S.gnd.f, tl2, S.gnd.t);
   }
   return camFromTo(fl, fa + S.gnd.f, tl, ta + S.gnd.t);
-}
-/* 跟車鏡頭閃開建築：每 0.25 秒檢查一次鏡頭到列車的視線有沒有被樓擋住（City.heightAt），
-   擋住就依序試：左右繞一點 → 升高往下看 → 升高再繞 → 幾乎正上方，挑第一個看得到的。
-   換過去由原本的鏡頭平滑慢慢移動；原本的角度連續兩次都沒被擋，才換回來 */
-const OCC_CANDS = [[0, 0], [0, 0.45], [0, -0.45], [0.35, 0], [0.35, 0.7], [0.35, -0.7], [0.65, 0], [0.65, 1.1], [0.65, -1.1], [0.92, 0]];
-function occVariant(rel, k) {
-  const [lift, rot] = OCC_CANDS[k]; if (!lift && !rot) return rel;
-  const dh = Math.hypot(rel.x, rel.y) * 1000, D = Math.hypot(dh, rel.z), e0 = Math.atan2(rel.z, dh);
-  const e = e0 + lift * (Math.PI / 2 * 0.94 - e0), ndh = D * Math.cos(e) / 1000;
-  const c = Math.cos(rot), s = Math.sin(rot), ux = dh > 0 ? rel.x / (dh / 1000) : 1, uy = dh > 0 ? rel.y / (dh / 1000) : 0;
-  return { x: (ux * c - uy * s) * ndh, y: (ux * s + uy * c) * ndh, z: D * Math.sin(e) };
-}
-function occBlocked(trip, pos, to, tz, rel) {
-  const z0 = tz + elevAt(trip, pos.km) + 2; // 列車車身中段
-  for (let i = 0; i <= 26; i++) {
-    const t = 0.04 + 1.04 * i / 26; // 一直檢查到鏡頭稍後方：鏡頭在樓裡也算被擋
-    const ll = unproj(to.x + rel.x * t, to.y + rel.y * t), h = City.heightAt(ll[0], ll[1]);
-    if (h > z0 + rel.z * t) return true;
-  }
-  return false;
-}
-function avoidOcclusion(trip, pos, to, tz, rel, now) {
-  if (typeof City === 'undefined' || !City.active() || S.followPaused) return rel;
-  const O = S.occ && S.occ.trip === trip && S.occ.view === S.view ? S.occ : (S.occ = { trip, view: S.view, pick: 0, at: 0, free: 0 });
-  if (now - O.at > 250) {
-    O.at = now;
-    if (O.pick && !occBlocked(trip, pos, to, tz, rel)) { if (++O.free >= 2) O.pick = 0; }
-    else {
-      O.free = 0;
-      if (occBlocked(trip, pos, to, tz, occVariant(rel, O.pick))) {
-        let k = 0; while (k < OCC_CANDS.length - 1 && occBlocked(trip, pos, to, tz, occVariant(rel, k))) k++;
-        O.pick = k;
-      }
-    }
-  }
-  return occVariant(rel, O.pick);
 }
 /* 由攝影機位置與注視點（經緯度＋高度公尺）換算 MapLibre 的 center/zoom/pitch/bearing */
 function camFromTo(fl, fa, tl, ta, maxPitch) {
