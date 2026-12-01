@@ -47,6 +47,17 @@ const DEM = { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-ti
 const DEM_LITE = matchMedia('(pointer: coarse)').matches || store.get('quality', 'low') !== 'high';
 const DEM_TERRAIN = { ...DEM, tileSize: DEM_LITE ? 512 : 256 };
 const railColor = P => ['case', ['==', ['get', 'color'], ''], P.tra, ['get', 'color']];
+/* 道路寬度（公尺）：OpenMapTiles 沒有車道數，依道路等級估；z14 以上換算成像素（台灣緯度一公尺約 2^z/71500 像素） */
+const ROAD_CLASSES = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service'];
+const ROAD_F = ['all', ['in', ['get', 'class'], ['literal', ROAD_CLASSES]], ['!=', ['get', 'brunnel'], 'tunnel']];
+const ROAD_M = ['match', ['get', 'class'], 'motorway', 26, 'trunk', 20, 'primary', 16, 'secondary', 12, 'tertiary', 9, 'minor', 6, 4];
+function roadW(extra) {
+  const m = extra ? ['+', ROAD_M, extra] : ROAD_M;
+  return ['interpolate', ['exponential', 2], ['zoom'],
+    8, ['match', ['get', 'class'], ['motorway', 'trunk'], 0.8, ['service', 'minor'], 0, 0.4],
+    13, ['match', ['get', 'class'], ['motorway', 'trunk'], 2.6, ['primary', 'secondary'], 1.6, ['service'], 0.3, 0.9],
+    14, ['*', m, 0.229], 20, ['*', m, 14.66]];
+}
 const STYLE = {
   version: 8,
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -63,10 +74,25 @@ const STYLE = {
     { id: 'grass', type: 'fill', source: 'omt', 'source-layer': 'landcover', minzoom: 13, filter: ['in', ['get', 'class'], ['literal', ['grass', 'farmland']]], paint: { 'fill-color': P0.wood, 'fill-opacity': 0.35 } },
     { id: 'hills', type: 'hillshade', source: 'demhs', maxzoom: 12, paint: { 'hillshade-shadow-color': P0.hsShadow, 'hillshade-highlight-color': P0.hsHigh, 'hillshade-accent-color': P0.hsAccent, 'hillshade-exaggeration': 0.55 } },
     { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': P0.water } },
+    // 海岸：淺水的青綠色一圈，貼著陸地再一條白色浪花帶（模糊的線，拉近才變寬）
+    { id: 'shore-shallow', type: 'line', source: 'omt', 'source-layer': 'water', minzoom: 7, filter: ['==', ['get', 'class'], 'ocean'],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#6FC2C8', 'line-opacity': 0.45, 'line-width': ['interpolate', ['exponential', 1.7], ['zoom'], 7, 2, 12, 14, 16, 90], 'line-blur': ['interpolate', ['exponential', 1.7], ['zoom'], 7, 2, 12, 12, 16, 70] } },
+    { id: 'shore-foam', type: 'line', source: 'omt', 'source-layer': 'water', minzoom: 9, filter: ['==', ['get', 'class'], 'ocean'],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#F4F8F6', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0, 10.5, 0.8], 'line-width': ['interpolate', ['exponential', 1.7], ['zoom'], 9, 1, 12, 4, 16, 26], 'line-blur': ['interpolate', ['exponential', 1.7], ['zoom'], 9, 0.5, 12, 2.5, 16, 14] } },
     { id: 'county', type: 'line', source: 'land', paint: { 'line-color': P0.edge, 'line-width': 0.8, 'line-opacity': 0.6 } },
-    { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 8,
-      filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']]],
-      paint: { 'line-color': P0.road, 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 8, 0.4, 14, 2.2, 18, 16], 'line-opacity': 0.8 } },
+    // 道路：遠看是細線；拉近（z14 以上）照道路等級換成真實路寬（公尺），外面一圈路緣，再近畫上白色標線
+    { id: 'road-case', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 14, filter: ROAD_F,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': P0.edge, 'line-width': roadW(1.6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, 0.9] } },
+    { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 8, filter: ROAD_F,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': P0.road, 'line-width': roadW(0), 'line-opacity': 0.85 } },
+    { id: 'road-mark', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 16,
+      filter: ['all', ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]], ['!=', ['get', 'brunnel'], 'tunnel']],
+      paint: { 'line-color': '#F4F1E6', 'line-dasharray': [3, 3],
+        'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.6, 20, 3], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 16.8, 0.75] } },
     { id: 'buildings', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13.5,
       paint: { 'fill-extrusion-color': P0.bld, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.32, 'fill-extrusion-vertical-gradient': false } },
     // 透視感：半透明建築加上貼地的輪廓線
@@ -96,7 +122,7 @@ const SAT_SRC = {
     attribution: '影像 © Esri, Maxar, Earthstar Geographics' },
 };
 // 插畫風才有的圖層：真實地圖時隱藏
-const ART_LAYERS = ['wood', 'park', 'grass', 'hills', 'water', 'roads', 'buildings', 'bld-edge'];
+const ART_LAYERS = ['wood', 'park', 'grass', 'hills', 'water', 'shore-shallow', 'shore-foam', 'road-case', 'roads', 'road-mark', 'buildings', 'bld-edge'];
 const Basemap = {
   pref: ['real', 'land'].includes(store.get('basemap', 'art')) ? store.get('basemap', 'art') : 'art',
   src: null, failed: false,
@@ -153,7 +179,9 @@ const Basemap = {
     set('grass', 'fill-color', c('#A6B97E', '#121A14', 'wood')); set('grass', 'fill-opacity', 0.7);
     set('water', 'fill-color', c('#3C6D90', '#06111D', 'water'));
     set('urban', 'fill-color', c('#CBC3B5', '#3A2A1A', 'land')); set('urban', 'fill-opacity', 0.55 + n * 0.3);
-    set('roads', 'line-color', c('#EEE9DC', '#5A4126', 'road'));
+    // 柏油路：深灰路面、淺色路緣；入夜後路面靠路燈的暖光
+    set('roads', 'line-color', c('#7D8085', '#2A241E', 'road')); set('road-case', 'line-color', c('#C9C6BC', '#1C1A17', 'edge'));
+    set('road-mark', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 16, 0, 16.8, 0.8 - n * 0.5]);
     set('road-lights', 'line-opacity', n * 0.85 * (1 - wet * 0.3));
     set('hills', 'hillshade-exaggeration', 0.85);
     set('hills', 'hillshade-shadow-color', mixHex('#2B3A2C', '#000000', n));
@@ -734,13 +762,15 @@ function applyLook(force) {
   const P = S.P = paletteAt(hour, wx), W = WEATHER[wx];
   const set = (l, k, v) => { try { map.setPaintProperty(l, k, v); } catch {} };
   set('bg', 'background-color', P.sea); set('land', 'fill-color', P.land); set('wood', 'fill-color', P.wood);
-  set('water', 'fill-color', P.water); set('bld-edge', 'line-color', P.bldEdge); set('county', 'line-color', P.edge); set('roads', 'line-color', P.road); set('buildings', 'fill-extrusion-opacity', P.bldOp);
+  set('water', 'fill-color', P.water); set('bld-edge', 'line-color', P.bldEdge); set('county', 'line-color', P.edge); set('roads', 'line-color', P.road); set('road-case', 'line-color', mixHex(P.road, P.edge, 0.6)); set('road-mark', 'line-color', P.lit ? '#8A8F96' : '#FFFFFF'); set('buildings', 'fill-extrusion-opacity', P.bldOp);
   set('hills', 'hillshade-shadow-color', P.hsShadow); set('hills', 'hillshade-highlight-color', P.hsHigh); set('hills', 'hillshade-accent-color', P.hsAccent);
   // 真實地圖：照片顏色很雜，地名一律白字深色外框才看得清楚
   const lab = Basemap.real ? (P.lit ? '#E8EEF2' : '#FFFFFF') : P.label, halo = Basemap.real ? '#10161C' : P.halo;
   for (const l of ['places', 'street-names', 'poi']) { set(l, 'text-color', lab); set(l, 'text-halo-color', halo); }
   if (Basemap.real) { const sp = Basemap.paint(P, W); for (const l of ['sat', 'sat-world']) for (const k in sp) set(l, k, sp[k]); }
   set('park', 'fill-color', P.wood); set('grass', 'fill-color', P.wood);
+  // 海岸的浪花與淺水：入夜後跟著水面暗下來
+  set('shore-foam', 'line-color', mixHex('#F4F8F6', P.water, P.lit ? 0.75 : 0.1)); set('shore-shallow', 'line-color', mixHex('#6FC2C8', P.water, P.lit ? 0.7 : 0.15));
   if (Basemap.land) Basemap.look(P, W, set);
   // 高樓顏色亮一點、矮房暗一點，整片街區才有層次
   set('buildings', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 8], 4, mixHex(P.bld, P.land, 0.25), 30, P.bld, 120, mixHex(P.bld, P.bldEdge, 0.35)]);

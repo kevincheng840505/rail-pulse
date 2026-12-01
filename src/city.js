@@ -78,7 +78,10 @@ const City = (() => {
       vec3 wall = v_c.rgb * u_tint;
       vec3 lc = mix(vec3(1.0), u_lc, 0.35);
       vec3 col;
-      if (v_roof > 0.5) {
+      if (v_u < -1.5) {
+        // 高架道路的橋面、護欄、橋墩：素面水泥
+        col = wall * v_k * lc + v_sp * u_lc * 0.5;
+      } else if (v_roof > 0.5) {
         col = mix(wall, vec3(0.55, 0.56, 0.57) * u_tint, 0.55) * v_k * lc * 0.92;
       } else {
         float tall = step(45.0, v_h);
@@ -247,6 +250,141 @@ const City = (() => {
   }
 
   /* 建一張圖磚的網格（分段做，每段最多 budget 毫秒）。座標：圖磚西北角為原點，x 往東、y 往南，單位公尺 */
+  /* ---------- 高架道路 ----------
+     橋面寬度依道路等級（公尺）。高度：快速道路的高架多在 8～12 m，第二層再加 6 m；
+     線段兩端（不是被圖磚切斷的那種端點）在 60 m 內降到地面，看起來像引道 */
+  const DECK_W = { motorway: 24, trunk: 19, primary: 15, secondary: 11 };
+  const DECK_RGB = [138, 141, 146, 0], SIDE_RGB = [150, 150, 146, 0], PIER_RGB = [160, 158, 152, 0], RAIL_RGB = [222, 222, 216, 0];
+  function quad(c, a, b, cc, d, n, col) {
+    growV(c, 4); growI(c, 6);
+    const i0 = vert(c, a[0], a[1], a[2], -2, 0, n[0], n[1], n[2], col), i1 = vert(c, b[0], b[1], b[2], -2, 0, n[0], n[1], n[2], col);
+    const i2 = vert(c, cc[0], cc[1], cc[2], -2, 0, n[0], n[1], n[2], col), i3 = vert(c, d[0], d[1], d[2], -2, 0, n[0], n[1], n[2], col);
+    c.idx.set([i0, i1, i2, i0, i2, i3], c.ni); c.ni += 6;
+  }
+  function viaduct(P0, w, lay, size, c, out) {
+    // 長線段切成 10 m 以內的小段，橋面高度才會跟引道坡度、橋墩一致（兩點的長橋不會整段貼地）
+    const P = [P0[0]];
+    for (let i = 1; i < P0.length; i++) {
+      const a = P0[i - 1], b = P0[i], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10);
+      for (let j = 1; j <= m; j++) P.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]);
+    }
+    const n = P.length, cum = [0];
+    for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const len = cum[n - 1]; if (len < 15) return c;
+    const H = (w >= 19 ? 10 : 8) + (lay - 1) * 6, ramp = Math.min(60, len * 0.45);
+    const cut = q => q[0] < 2 || q[1] < 2 || q[0] > size - 2 || q[1] > size - 2; // 端點落在圖磚邊上：被切斷的，不是真的橋頭
+    const r0 = cut(P[0]) ? 0 : ramp, r1 = cut(P[n - 1]) ? 0 : ramp;
+    const zAt = d => { let k = 1; if (r0 && d < r0) k = Math.min(k, d / r0); if (r1 && len - d < r1) k = Math.min(k, (len - d) / r1); return Math.max(0.3, H * k * k * (3 - 2 * k)); };
+    const half = w / 2, TH = 1.4, PH = 1.0;
+    for (let i = 0; i < n - 1; i++) {
+      if (c.nv > 60000) { out.push(c); c = Chunk(); }
+      const a = P[i], b = P[i + 1], L = cum[i + 1] - cum[i]; if (L < 0.3) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy, ny = ux;
+      const za = zAt(cum[i]), zb = zAt(cum[i + 1]);
+      const pa = s => [a[0] + nx * half * s, a[1] + ny * half * s], pb = s => [b[0] + nx * half * s, b[1] + ny * half * s];
+      const [aL, aR, bL, bR] = [pa(1), pa(-1), pb(1), pb(-1)];
+      quad(c, [...aR, za], [...bR, zb], [...bL, zb], [...aL, za], [0, 0, 1], DECK_RGB); // 橋面
+      quad(c, [...aR, za - TH], [...bR, zb - TH], [...bR, zb], [...aR, za], [-nx, -ny, 0], SIDE_RGB); // 側面
+      quad(c, [...bL, zb - TH], [...aL, za - TH], [...aL, za], [...bL, zb], [nx, ny, 0], SIDE_RGB);
+      quad(c, [...aR, za - TH], [...aL, za - TH], [...bL, zb - TH], [...bR, zb - TH], [0, 0, -1], SIDE_RGB); // 底面
+      quad(c, [...aR, za], [...bR, zb], [...bR, zb + PH], [...aR, za + PH], [-nx, -ny, 0], RAIL_RGB); // 護欄
+      quad(c, [...bL, zb], [...aL, za], [...aL, za + PH], [...bL, zb + PH], [nx, ny, 0], RAIL_RGB);
+      // 橋墩：每 32 m 一支（用世界位置對齊，相鄰圖磚不會重複），寬橋面用一排兩支
+      for (let d = Math.ceil(cum[i] / 32) * 32; d < cum[i + 1]; d += 32) {
+        const t = (d - cum[i]) / L, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = zAt(d) - TH;
+        if (z < 2.5 || x < 0 || y < 0 || x >= size || y >= size) continue;
+        const offs = w >= 15 ? [-half * 0.5, half * 0.5] : [0];
+        for (const o of offs) {
+          const px = x + nx * o, py = y + ny * o, r = 0.9;
+          const C = [[r, r], [-r, r], [-r, -r], [r, -r]].map(([i2, j2]) => [px + ux * i2 + nx * j2, py + uy * i2 + ny * j2]);
+          for (let e = 0; e < 4; e++) {
+            const p = C[e], q = C[(e + 1) % 4], mx = (p[0] + q[0]) / 2 - px, my = (p[1] + q[1]) / 2 - py, ml = Math.hypot(mx, my);
+            quad(c, [...p, 0], [...q, 0], [...q, z], [...p, z], [mx / ml, my / ml, 0], PIER_RGB);
+          }
+        }
+      }
+    }
+    return c;
+  }
+  /* ---------- 森林 ----------
+     每 GRID 公尺一格（對齊世界座標），格子落在林地裡就種一棵（位置、大小、顏色依格子亂數），
+     手機每張圖磚最多 MAXT 棵。樹是低多邊形：一個六角錐樹冠，遠看就是一片顆粒感的林子 */
+  const OFF_TREES = /[?&]trees=0/.test(location.search);
+  const GRID = COARSE ? 22 : 18, MAXT = COARSE ? 2500 : 9000;
+  const LEAF = [[62, 102, 58], [74, 116, 62], [52, 90, 56], [86, 124, 70], [66, 98, 50]];
+  function* forest(woods, water, toLocal, T, gx, gy, RP, c, out) {
+    const size = T.size, polys = [], wet = [];
+    // 水面（河、湖、海）裡不種樹
+    for (const f of water) {
+      const g = f.geometry; if (!g) continue;
+      const ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const pc of ps) {
+        const ring = pc[0].map(toLocal);
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of ring) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+        wet.push({ ring, holes: pc.slice(1).map(r => r.map(toLocal)), x0, y0, x1, y1 });
+      }
+    }
+    const inWater = (x, y) => wet.some(W => x >= W.x0 && x <= W.x1 && y >= W.y0 && y <= W.y1 && inPoly(x, y, W.ring) && !W.holes.some(h => inPoly(x, y, h)));
+    for (const f of woods) {
+      const g = f.geometry; if (!g) continue;
+      const ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const pc of ps) {
+        const rings = pc.map(r => r.map(toLocal));
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of rings[0]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+        polys.push({ park: f.properties.class === 'park', rings, x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(size, x1), y1: Math.min(size, y1) });
+      }
+    }
+    const nearRail = (x, y) => {
+      if (!RP) return false;
+      const a = RP.cell.get(Math.floor(x / RP.C) + ',' + Math.floor(y / RP.C)); if (!a) return false;
+      for (let i = 0; i < a.length; i += 2) if (Math.abs(a[i] - x) < 12 && Math.abs(a[i + 1] - y) < 12) return true;
+      return false;
+    };
+    // 林地太大時平均疏化（不是種滿前面幾排就停），整張圖磚的密度一致
+    let est = 0; for (const P of polys) est += Math.max(0, P.x1 - P.x0) * Math.max(0, P.y1 - P.y0) / (GRID * GRID) * (P.park ? 0.4 : 0.82);
+    const keep = Math.min(1, MAXT / Math.max(1, est * 0.6 * 4)); // 每格一叢約 4 棵
+    let n = 0, k = 0;
+    for (const P of polys) {
+      for (let wy = Math.ceil((P.y0 + gy) / GRID) * GRID; wy - gy < P.y1; wy += GRID) {
+        if ((++k & 15) === 0) yield;
+        for (let wx = Math.ceil((P.x0 + gx) / GRID) * GRID; wx - gx < P.x1; wx += GRID) {
+          const id = (Math.round(wx / GRID) * 73856093) ^ (Math.round(wy / GRID) * 19349663), r = hash32(id);
+          if (r < (P.park ? 0.6 : 0.18)) continue; // 林子裡留一點空隙；公園稀一點（多半是草地）
+          if (keep < 1 && hash32(id ^ 0x51ed) > keep) continue;
+          const x = wx - gx + (hash32(id ^ 0x9e37) - 0.5) * GRID * 0.8, y = wy - gy + (hash32(id ^ 0x85eb) - 0.5) * GRID * 0.8;
+          if (x < 0 || y < 0 || x >= size || y >= size) continue;
+          if (!inPoly(x, y, P.rings[0])) continue;
+          let hole = false; for (let h = 1; h < P.rings.length && !hole; h++) hole = inPoly(x, y, P.rings[h]);
+          if (hole || nearRail(x, y)) continue;
+          // 一叢：中間一棵大的，旁邊幾棵小一點
+          const m = 3 + Math.floor(hash32(id ^ 0x1b87) * 3), leaf = LEAF[Math.floor(r * 50) % LEAF.length];
+          for (let t = 0; t < m; t++) {
+            const rt = hash32(id ^ (t * 0x2c1b + 7)), a = rt * 6.283, d = t ? 3 + hash32(id ^ (t * 0x3d4d + 3)) * 4 : 0;
+            const tx = x + Math.cos(a) * d, ty = y + Math.sin(a) * d;
+            if (tx < 0 || ty < 0 || tx >= size || ty >= size || inWater(tx, ty)) continue;
+            if (c.nv > 64000) { out.push(c); c = Chunk(); }
+            tree(c, tx, ty, (t ? 6 : 9) + rt * 6, (t ? 2.8 : 3.8) + hash32(id ^ 0x27d4 ^ t) * 2, leaf, rt);
+            n++;
+          }
+          if (n >= MAXT) return c;
+        }
+      }
+    }
+    return c;
+  }
+  function tree(c, x, y, h, rad, base, r) {
+    growV(c, 18); growI(c, 18);
+    const j = (r - 0.5) * 22, col = [base[0] + j, base[1] + j, base[2] + j * 0.6, 0].map(v => Math.max(0, Math.min(255, v)));
+    const dark = col.map((v, i) => i < 3 ? v * 0.72 : 0), z0 = h * 0.12, rot = r * 6.283;
+    // 樹冠：六角錐，下緣一圈；每個面各自的法向量（平面著色，低多邊形的樣子）
+    const ring = []; for (let i = 0; i < 6; i++) { const a = rot + i * Math.PI / 3; ring.push([x + Math.cos(a) * rad, y + Math.sin(a) * rad]); }
+    for (let i = 0; i < 6; i++) {
+      const p = ring[i], q = ring[(i + 1) % 6], mx = (p[0] + q[0]) / 2 - x, my = (p[1] + q[1]) / 2 - y, ml = Math.hypot(mx, my) || 1;
+      const sl = rad / (h - z0), nl = Math.hypot(1, sl), nx = mx / ml / nl, ny = my / ml / nl, nz = sl / nl;
+      const a = vert(c, p[0], p[1], z0, -2, 0, nx, ny, nz, dark), b = vert(c, q[0], q[1], z0, -2, 0, nx, ny, nz, dark), t = vert(c, x, y, h, -2, 0, nx, ny, nz, col);
+      c.idx[c.ni++] = a; c.idx[c.ni++] = b; c.idx[c.ni++] = t;
+    }
+  }
   function* buildTile(T) {
     const { z, x, y } = T, n = 2 ** z;
     const mx0 = x / n, my0 = y / n, latC = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
@@ -341,6 +479,35 @@ const City = (() => {
         for (const p of P) vert(c, p[0], p[1], h, -1, h, 0, 0, 1, col);
         for (let t = 0; t < tri.length; t++) c.idx[c.ni++] = first + tri[t];
       }
+    }
+    // 高架道路：OSM 標成橋的快速道路、主要道路，畫成架在橋墩上的橋面與兩側護欄
+    if (T.z >= 14) {
+      const roads = [];
+      try { T.tile.querySourceFeatures(roads, { sourceLayer: 'transportation', filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', Object.keys(DECK_W)]]] }); } catch {}
+      yield;
+      const seenR = new Set();
+      for (const f of roads) {
+        const g = f.geometry; if (!g) continue;
+        const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        const cls = f.properties.class, w = DECK_W[cls], lay = Math.max(1, Math.min(4, +f.properties.layer || 1));
+        for (const line of lines) {
+          if (line.length < 2) continue;
+          const key = line.length + ':' + line[0][0].toFixed(6) + line[0][1].toFixed(6); if (seenR.has(key)) continue; seenR.add(key);
+          const P = line.map(toLocal);
+          c = viaduct(P, w, lay, T.size, c, out);
+        }
+      }
+    }
+    // 森林：林地範圍裡一叢一叢的樹（世界格線對齊，相鄰圖磚不會重複或錯開）
+    if (T.z >= 14 && !OFF_TREES) {
+      const woods = [];
+      try { T.tile.querySourceFeatures(woods, { sourceLayer: 'landcover', filter: ['in', ['get', 'class'], ['literal', ['wood', 'forest']]] }); } catch {}
+      // 公園只取一般公園（國家公園、保護區範圍很大，會把城鎮、水面都種滿樹）
+      try { T.tile.querySourceFeatures(woods, { sourceLayer: 'park', filter: ['==', ['get', 'class'], 'park'] }); } catch {}
+      const water = [];
+      if (woods.length) try { T.tile.querySourceFeatures(water, { sourceLayer: 'water' }); } catch {}
+      yield;
+      if (woods.length) c = yield* forest(woods, water, toLocal, T, gx, gy, RP, c, out);
     }
     if (c.ni) out.push(c);
     T.hb = hbIndex(HB, T.size);
