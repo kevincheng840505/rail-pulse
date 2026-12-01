@@ -329,7 +329,7 @@ const TrainGL = {
       const c = TrainGL.statics.get('city');
       if (!c || !S.buildings || map.getZoom() < FACADE_ZOOM) return;
       const p = GL3D.begin(gl);
-      GL3D.xray(gl, p, GL3D.focusClip(matrix)); // 擋在列車前面的建築變半透明
+      GL3D.xray(gl, p, GL3D.focusClip(matrix)); // 擋在列車前面的建築挖掉
       GL3D.draw(gl, p, c.mesh, matrix, c.m);
       gl.disable(gl.BLEND);
     },

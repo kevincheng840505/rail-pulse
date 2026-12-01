@@ -13,7 +13,7 @@ const City = (() => {
   const CW = 1000 / 300;            // 窗格寬（公尺）；1000 公尺剛好 300 格，跨圖磚的牆窗格才對得齊
   const tiles = new Map();          // 圖磚 key → { z, x, y, chunks: [{ vb, ib, n }], m, used }
   const queue = [];                 // 等著建網格的圖磚
-  let gl = null, prog = null, timer = 0, frameNo = 0;
+  let gl = null, prog = null, timer = 0, frameNo = 0, poiOff = false;
   const q = new URLSearchParams(location.search);
   const off = q.get('city') === '0';
 
@@ -119,7 +119,7 @@ const City = (() => {
       col = mix(col, u_fogc, v_fog);
       // 跟拍：畫面上擋在列車前面的大樓變半透明
       float a = u_alpha;
-      if (u_xr > 0.0) a *= xray(v_clip, u_tc, u_xr, u_asp);
+      if (u_xr > 0.0 && xcut(v_clip, u_tc, u_xr, u_asp)) discard;
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);
     }`;
   function compile(g) {
@@ -284,6 +284,9 @@ const City = (() => {
       }
       // OSM 沒畫到的房子（Overture 開放建物資料補上，見 bld/）：只取外框碰到這張圖磚的
       const X = T.extra; if (!X) return;
+      // 手機：遠處（z13）圖磚不補，近處也略過很小的棚子、鐵皮屋
+      if (COARSE && T.z < 14) return;
+      const minA = COARSE ? 60 : 0;
       // 這張圖磚裡有地標：補充的建物也要藏
       const near = HIDE.some(([lo, la]) => { const m = maplibregl.MercatorCoordinate.fromLngLat([lo, la]); return m.x > mx0 - 0.0001 && m.x < mx0 + 1 / n + 0.0001 && m.y > my0 - 0.0001 && m.y < my0 + 1 / n + 0.0001; });
       const sh = T.z - X.z, bx0 = (x - (X.x << sh)) * X.q / 2 ** sh, by0 = (y - (X.y << sh)) * X.q / 2 ** sh, bw = X.q / 2 ** sh;
@@ -291,6 +294,7 @@ const City = (() => {
       for (let i = 0; i < X.list.length; i++) {
         if ((i & 255) === 255) yield null;
         const B = X.list[i], bb = B.bb;
+        if (minA && (bb[2] - bb[0]) * (bb[3] - bb[1]) * k2m * k2m < minA) continue;
         if (bb[2] < bx0 || bb[0] > bx0 + bw || bb[3] < by0 || bb[1] > by0 + bw) continue;
         const c = B.c, P = [];
         for (let j = 0; j < c.length; j += 2) P.push([ox + c[j] * k2m, oy + c[j + 1] * k2m]);
@@ -453,10 +457,18 @@ const City = (() => {
       const sc = map.style && map.style.sourceCaches && map.style.sourceCaches.omt;
       if (!sc || !sc.getRenderableIds) return;
       const list = [], seen = new Set();
+      // 離鏡頭太遠的圖磚不建也不畫（斜看時遠處一大片低縮放圖磚最耗；反正有霧）
+      let cam = null; try { cam = map.getFreeCameraOptions().position; } catch {}
+      const far = (COARSE ? 2600 : 6000) * (cam ? maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits() : 0);
       for (const id of sc.getRenderableIds()) {
         const tile = sc.getTileByID(id); if (!tile || !tile.querySourceFeatures || tile.state !== 'loaded' && tile.state !== 'reloading') continue;
         const key = tile.tileID.canonical.key; if (seen.has(key)) continue; seen.add(key);
         if (tile.tileID.canonical.z < MINZ) continue;
+        if (cam) {
+          const c = tile.tileID.canonical, n = 2 ** c.z, x0 = c.x / n, y0 = c.y / n;
+          const dx = Math.max(x0 - cam.x, 0, cam.x - x0 - 1 / n), dy = Math.max(y0 - cam.y, 0, cam.y - y0 - 1 / n);
+          if (Math.hypot(dx, dy) > far) continue;
+        }
         const T = want(tile); if (!T.tile) T.tile = tile;
         if (T.chunks) list.push(T);
       }
@@ -474,9 +486,11 @@ const City = (() => {
       g.uniform3f(U.tint, tint[0], tint[1], tint[2]);
       g.uniform1f(U.alpha, 1);
       const xr = GL3D.focusClip(matrix);
+      // 跟拍近看時把店家、地點標籤收起來：不然會浮在挖掉的建築上，畫面很亂
+      if (!!xr !== poiOff) { poiOff = !!xr; try { map.setLayoutProperty('poi', 'visibility', poiOff ? 'none' : 'visible'); } catch {} }
       if (xr) { g.uniform4f(U.tc, xr.tc[0], xr.tc[1], xr.tc[2], xr.tc[3]); g.uniform1f(U.xr, xr.r); g.uniform1f(U.asp, xr.asp); } else g.uniform1f(U.xr, 0);
       g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.depthMask(true); g.disable(g.CULL_FACE);
-      g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+      g.disable(g.BLEND); // 建築都是實心的，不必混色（手機上很耗）
       const [aP, aU, aN, aC] = prog.a;
       for (const a of prog.a) if (a >= 0) g.enableVertexAttribArray(a);
       for (const T of list) {
