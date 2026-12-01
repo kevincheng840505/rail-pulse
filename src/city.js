@@ -305,15 +305,20 @@ const City = (() => {
         yield { P, id: B.id, h: B.h, b0: 0 };
       }
     }
+    const RP = railPts(T, mx0, my0, s, n); T.rp = RP; yield;
+    const HB = []; // 每棟的外框範圍與高度（給跟車鏡頭判斷有沒有被擋）
     for (const it of items()) {
       if (!it) { yield; continue; }
       const { P, id, b0 } = it; let h = it.h;
       {
         let area = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; } area = Math.abs(area) / 2;
         if (area < 4) continue;
+        // 軌道穿過的建物（車站本身、蓋在軌道上的樓）不畫：車站用自己的月台與雨棚表示，軌道不會被包在樓裡
+        if (RP && onRail(P, RP)) continue;
         const r = hash32(id | 0), r2 = hash32((id | 0) ^ 0x5bd1e995);
         if (!h) h = guessHeight(area, r);
         if (h - b0 < 0.5) continue;
+        { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of P) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; } HB.push(x0, y0, x1, y1, h); }
         const tall = h >= 45, pal = tall ? TALL_RGB : WALL_RGB;
         const base = pal[Math.floor(r2 * pal.length) % pal.length];
         const j = (r - 0.5) * 18, col = [Math.max(0, Math.min(255, base[0] + j)), Math.max(0, Math.min(255, base[1] + j)), Math.max(0, Math.min(255, base[2] + j * 0.8)), Math.floor(r * 255)];
@@ -338,7 +343,118 @@ const City = (() => {
       }
     }
     if (c.ni) out.push(c);
+    T.hb = hbIndex(HB, T.size);
     return out;
+  }
+
+  /* ---------- 軌道經過的地方 ----------
+     列車路線一段一段（站到站）先記下大概範圍（z12 圖磚），建某張圖磚時再沿著路線每 5 公尺取點，
+     點落在建物外框裡（或離外框不到 4 公尺）就表示軌道穿過那棟。 */
+  let SEG = null;
+  function segIndex() {
+    if (SEG && SEG.n === TRIPS.length) return SEG.m;
+    const m = new Map(), seen = new Set(), Z = 12, N = 2 ** Z;
+    for (const t of TRIPS) for (let i = 0; i < t.nodes.length - 1; i++) {
+      const a = t.nodes[i], b = t.nodes[i + 1], key = a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id;
+      if (seen.has(key)) continue; seen.add(key);
+      const k0 = t.cum[i], k1 = t.cum[i + 1];
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let j = 0; j <= 10; j++) {
+        const p = rawCenter(t, k0 + (k1 - k0) * j / 10), ll = unproj(p.x, p.y), mc = maplibregl.MercatorCoordinate.fromLngLat(ll);
+        x0 = Math.min(x0, mc.x); x1 = Math.max(x1, mc.x); y0 = Math.min(y0, mc.y); y1 = Math.max(y1, mc.y);
+      }
+      const pad = 0.3 / 40075; // 約 300 公尺
+      for (let tx = Math.floor((x0 - pad) * N); tx <= Math.floor((x1 + pad) * N); tx++) for (let ty = Math.floor((y0 - pad) * N); ty <= Math.floor((y1 + pad) * N); ty++) {
+        const k = tx + ',' + ty; let L = m.get(k); if (!L) m.set(k, L = []); L.push([t, k0, k1]);
+      }
+    }
+    SEG = { n: TRIPS.length, m };
+    return m;
+  }
+  function railPts(T, mx0, my0, s, n) {
+    if (typeof TRIPS === 'undefined' || !TRIPS.length || typeof rawCenter !== 'function') return null;
+    const sh = T.z - 12, L = segIndex().get((T.x >> sh) + ',' + (T.y >> sh)); if (!L) return null;
+    const size = 1 / n / s, pts = [], cell = new Map(), C = 50;
+    for (const [t, k0, k1] of L) {
+      const steps = Math.ceil((k1 - k0) / 0.005);
+      for (let j = 0; j <= steps; j++) {
+        const p = rawCenter(t, k0 + (k1 - k0) * j / steps), ll = unproj(p.x, p.y);
+        const mxx = (ll[0] + 180) / 360, sl = Math.sin(ll[1] * Math.PI / 180), myy = 0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI);
+        const x = (mxx - mx0) / s, y = (myy - my0) / s;
+        if (x < -20 || y < -20 || x > size + 20 || y > size + 20) continue;
+        const k = Math.floor(x / C) + ',' + Math.floor(y / C); let a = cell.get(k); if (!a) cell.set(k, a = []);
+        a.push(x, y);
+      }
+    }
+    return cell.size ? { cell, C } : null;
+  }
+  function onRail(P, R) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const q of P) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+    const B = 4, C = R.C;
+    for (let cx = Math.floor((x0 - B) / C); cx <= Math.floor((x1 + B) / C); cx++) for (let cy = Math.floor((y0 - B) / C); cy <= Math.floor((y1 + B) / C); cy++) {
+      const a = R.cell.get(cx + ',' + cy); if (!a) continue;
+      for (let i = 0; i < a.length; i += 2) {
+        const x = a[i], y = a[i + 1];
+        if (x < x0 - B || x > x1 + B || y < y0 - B || y > y1 + B) continue;
+        if (inPoly(x, y, P) || edgeDist(x, y, P) < B) return true;
+      }
+    }
+    return false;
+  }
+  function inPoly(x, y, P) {
+    let c = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
+    return c;
+  }
+  function edgeDist(x, y, P) {
+    let d = 1e9;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const a = P[j], b = P[i], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L));
+      d = Math.min(d, Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y));
+    }
+    return d;
+  }
+
+  // 給立面建築（app.js 的 Facade）用：經緯度外框是不是被軌道穿過
+  function onRailRing(ring) {
+    const m0 = maplibregl.MercatorCoordinate.fromLngLat(ring[0]);
+    for (const T of tiles.values()) {
+      if (!T.rp || !T.m) continue;
+      const x = (m0.x - T.m[12]) / T.s, y = (m0.y - T.m[13]) / T.s;
+      if (x < 0 || y < 0 || x >= T.size || y >= T.size) continue;
+      const P = [];
+      for (let i = 0; i < ring.length - 1; i++) { const m = maplibregl.MercatorCoordinate.fromLngLat(ring[i]); P.push([(m.x - T.m[12]) / T.s, (m.y - T.m[13]) / T.s]); }
+      return onRail(P, T.rp);
+    }
+    return false;
+  }
+  /* ---------- 建物高度查詢（跟車鏡頭判斷有沒有被擋） ---------- */
+  function hbIndex(HB, size) {
+    const G = 32, cs = size / G, grid = new Array(G * G);
+    for (let i = 0; i < HB.length; i += 5) {
+      const ax = Math.max(0, Math.floor(HB[i] / cs)), bx = Math.min(G - 1, Math.floor(HB[i + 2] / cs));
+      const ay = Math.max(0, Math.floor(HB[i + 1] / cs)), by = Math.min(G - 1, Math.floor(HB[i + 3] / cs));
+      for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) (grid[y * G + x] || (grid[y * G + x] = [])).push(i);
+    }
+    return { HB: new Float32Array(HB), grid, G, cs };
+  }
+  // 某個經緯度上最高的建物（公尺）；沒有載入的地方回傳 0
+  function heightAt(lon, lat) {
+    const mc = maplibregl.MercatorCoordinate.fromLngLat([lon, lat]);
+    let best = null;
+    for (const T of tiles.values()) {
+      if (!T.hb || !T.m) continue;
+      const x = (mc.x - T.m[12]) / T.s, y = (mc.y - T.m[13]) / T.s;
+      if (x < 0 || y < 0 || x >= T.size || y >= T.size) continue;
+      if (!best || T.z > best.T.z) best = { T, x, y };
+    }
+    if (!best) return 0;
+    const { T, x, y } = best, H = T.hb, a = H.grid[Math.floor(y / H.cs) * H.G + Math.floor(x / H.cs)];
+    let h = 0;
+    if (a) for (const i of a) if (x >= H.HB[i] && x <= H.HB[i + 2] && y >= H.HB[i + 1] && y <= H.HB[i + 3] && H.HB[i + 4] > h) h = H.HB[i + 4];
+    return h;
   }
   function upload(chunks) {
     return chunks.map(c => {
@@ -547,7 +663,7 @@ const City = (() => {
     };
     if (S.mapReady) add(); else map.once('idle', add);
   }
-  return { init, sync, hidden, LANDMARKS, tiles, active, rush: false,
+  return { init, sync, hidden, heightAt, onRailRing, LANDMARKS, tiles, active, rush: false,
     // 還有圖磚的建築在排隊
     get busy() { return !!job || queue.some(T => tiles.get(T.key) === T && !T.chunks); } };
 })();

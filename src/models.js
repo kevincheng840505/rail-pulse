@@ -528,16 +528,13 @@ function planeMesh(type, airline, gearDown, lo = false) {
    打光：主光（跟地圖的日夜、方位一樣）＋天空與地面的環境光＋一點點亮面反光，曲面才看得出立體；
    自發光的部分（亮著的車窗、車燈）不受光線影響 */
 // 半透明判斷（GL3D 與城市建築共用）：在畫面上離列車 r 以內、而且比列車近的地方變淡
-// 直接挖掉（discard），不用半透明：不必開混色（手機省很多），也不會一層層糊在列車上。
-// 越靠近鏡頭的建築挖的範圍越大；幾乎貼著鏡頭的（鏡頭鑽進樓裡）整片挖掉。邊緣用細點漸變，不會切得很硬
+// 鏡頭鑽進樓裡（建築比列車近很多、幾乎貼著鏡頭）時，把那一段拿掉；邊緣用細點漸變。
+// 一般的遮擋由跟車鏡頭自己閃開（app.js 的 avoidOcclusion），不再挖洞
 const XRAY_GLSL = `
   bool xcut(vec4 clip, vec4 tc, float r, float asp) {
     float rel = clip.w / tc.w;
-    if (rel > 0.97) return false;
-    vec2 d = (clip.xy / clip.w - tc.xy / tc.w) * vec2(asp, 1.0);
-    float rr = r * (1.0 + 2.2 * (1.0 - smoothstep(0.15, 0.7, rel)));
-    float cut = (1.0 - smoothstep(0.9, 0.97, rel)) * (1.0 - smoothstep(rr * 0.92, rr * 1.04, length(d)));
-    cut = max(cut, 1.0 - smoothstep(0.08, 0.16, rel));
+    float cut = 1.0 - smoothstep(0.1, 0.18, rel);
+    if (cut <= 0.0) return false;
     float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
     return cut > h;
   }`;
