@@ -4,8 +4,9 @@
    窗戶由著色器依「樓層 × 窗格」畫出來（不增加三角形），入夜後隨機亮燈，深夜慢慢熄掉一些，偶爾有幾扇開開關關。
    遠處的窗格小於一個像素時改畫平均顏色，不會閃爍成摩爾紋。
    OSM 沒有高度的建築（圖磚給預設 5 公尺）依面積推估樓層，整片街區才不會一樣高。
-   跟拍列車時，列車與鏡頭之間的大樓變半透明（像 X 光），整座城市仍然是實心的。
-   地標：台北 101、高雄 85 大樓、淡江大橋、高雄流行音樂中心、大港橋用 Blender 做的精細模型（tools/blender/landmarks.py），
+   跟拍列車時，畫面上擋在列車前面的大樓變半透明（像 X 光），整座城市仍然是實心的。
+   地標：台北 101、高雄 85 大樓、淡江大橋、高雄流行音樂中心、大港橋，以及全台各地的紀念建築、車站、廟宇、燈塔，用 Blender 做的精細模型
+   （tools/blender/landmarks.py、landmarks2.py），
    擺在真實位置上，並把同一位置的 OSM 建物藏起來。 */
 const City = (() => {
   const MINZ = 13;                  // 這個縮放以上才畫建築（圖磚的建築從 z13 開始）
@@ -24,6 +25,20 @@ const City = (() => {
     { id: 'lm-danjiang', name: '淡江大橋', ll: [121.417844, 25.175536], hide: [[121.417844, 25.175536, 16]] },
     { id: 'lm-kpmc', name: '高雄流行音樂中心', ll: [120.288919, 22.61806], hide: [[120.288919, 22.61806, 30], [120.292007, 22.618573, 30]] },
     { id: 'lm-dagang', name: '大港橋', ll: [120.283726, 22.6176], hide: [] },
+    { id: 'lm-shinkong', name: '新光摩天大樓', ll: [121.515312, 25.045964], hide: [[121.515312, 25.045964, 48]] },
+    { id: 'lm-grand', name: '圓山大飯店', ll: [121.526278, 25.078592], hide: [[121.526278, 25.078592, 62]] },
+    { id: 'lm-cks', name: '中正紀念堂', ll: [121.521781, 25.034655], hide: [[121.521781, 25.034655, 80]] },
+    { id: 'lm-sys', name: '國父紀念館', ll: [121.560292, 25.04001], hide: [[121.560292, 25.04001, 72]] },
+    { id: 'lm-pres', name: '總統府', ll: [121.511982, 25.039981], hide: [[121.511982, 25.039981, 72]] },
+    { id: 'lm-arena', name: '台北小巨蛋', ll: [121.5501, 25.050721], hide: [[121.5501, 25.050721, 85]] },
+    { id: 'lm-opera', name: '台中國家歌劇院', ll: [120.640517, 24.162926], hide: [[120.640517, 24.162926, 68]] },
+    { id: 'lm-tcold', name: '台中舊火車站', ll: [120.685266, 24.136915], hide: [[120.685266, 24.136915, 30]] },
+    { id: 'lm-roundhouse', name: '彰化扇形車庫', ll: [120.540099, 24.085886], hide: [[120.540099, 24.085886, 45]] },
+    { id: 'lm-chihkan', name: '赤崁樓', ll: [120.202658, 22.997633], hide: [[120.202658, 22.997633, 13], [120.202567, 22.997477, 13]] },
+    { id: 'lm-chimei', name: '奇美博物館', ll: [120.226294, 22.934395], hide: [[120.226294, 22.934395, 105]] },
+    { id: 'lm-lianchi', name: '蓮池潭龍虎塔', ll: [120.292514, 22.680568], hide: [[120.292514, 22.680568, 10], [120.292444, 22.680385, 10]] },
+    { id: 'lm-weiwuying', name: '衛武營', ll: [120.342396, 22.622918], hide: [[120.342396, 22.622918, 130]] },
+    { id: 'lm-eluanbi', name: '鵝鑾鼻燈塔', ll: [120.852659, 21.902236], hide: [[120.852659, 21.902236, 7]] },
   ];
   const HIDE = LANDMARKS.flatMap(L => L.hide);
   function hidden(lon, lat) {
@@ -38,7 +53,7 @@ const City = (() => {
   const VS = `
     uniform mat4 u_pm; uniform vec3 u_light; uniform vec3 u_lc; uniform float u_li; uniform vec2 u_fog;
     attribute vec3 a_pos; attribute vec2 a_uh; attribute vec4 a_n; attribute vec4 a_c;
-    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof;
+    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof; varying vec4 v_clip;
     void main() {
       vec3 n = normalize(a_n.xyz);
       float d = max(dot(n, u_light), 0.0);
@@ -48,12 +63,14 @@ const City = (() => {
       v_sp = pow(max(dot(n, hv), 0.0), 18.0) * 0.18 * clamp(u_li * 3.0, 0.0, 1.0);
       v_loc = a_pos; v_u = a_uh.x; v_h = a_uh.y; v_c = a_c; v_roof = step(0.7, n.z);
       gl_Position = u_pm * vec4(a_pos, 1.0);
+      v_clip = gl_Position;
       v_fog = smoothstep(u_fog.x, u_fog.y, gl_Position.w);
     }`;
   const FS = `
     uniform float u_size; uniform float u_night; uniform float u_lit; uniform float u_t; uniform vec3 u_lc; uniform vec3 u_fogc; uniform float u_alpha;
-    uniform vec2 u_fa; uniform vec2 u_fb; uniform float u_xr; uniform vec3 u_tint;
-    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof;
+    uniform vec4 u_tc; uniform float u_xr; uniform float u_asp; uniform vec3 u_tint;
+    varying vec3 v_loc; varying float v_u; varying float v_h; varying vec4 v_c; varying float v_k; varying float v_sp; varying float v_fog; varying float v_roof; varying vec4 v_clip;
+    ${XRAY_GLSL}
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       if (v_loc.x < 0.0 || v_loc.y < 0.0 || v_loc.x >= u_size || v_loc.y >= u_size) discard;
@@ -100,14 +117,9 @@ const City = (() => {
         col = mix(avg, patt, detail);
       }
       col = mix(col, u_fogc, v_fog);
-      // 跟拍：列車與鏡頭之間的大樓變半透明
+      // 跟拍：畫面上擋在列車前面的大樓變半透明
       float a = u_alpha;
-      if (u_xr > 0.0) {
-        vec2 ab = u_fb - u_fa, ap = v_loc.xy - u_fa;
-        float t = clamp(dot(ap, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
-        float d = length(ap - ab * t);
-        a *= mix(0.22, 1.0, smoothstep(u_xr, u_xr * 1.5, d));
-      }
+      if (u_xr > 0.0) a *= xray(v_clip, u_tc, u_xr, u_asp);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);
     }`;
   function compile(g) {
@@ -126,7 +138,7 @@ const City = (() => {
     g.linkProgram(p);
     if (!g.getProgramParameter(p, g.LINK_STATUS)) { console.warn('城市著色器連結失敗', g.getProgramInfoLog(p)); return null; }
     const U = n => g.getUniformLocation(p, n);
-    return { p, u: Object.fromEntries('pm light lc li fog size night lit t fogc alpha fa fb xr tint'.split(' ').map(n => [n, U('u_' + n)])),
+    return { p, u: Object.fromEntries('pm light lc li fog size night lit t fogc alpha tc xr asp tint'.split(' ').map(n => [n, U('u_' + n)])),
       a: ['a_pos', 'a_uh', 'a_n', 'a_c'].map(n => g.getAttribLocation(p, n)) };
   }
 
@@ -189,6 +201,51 @@ const City = (() => {
     return 8 + r * 6;                                              // 廠房、倉庫、賣場
   }
 
+  /* ---------- OSM 沒畫到的建物 ----------
+     鄉鎮的房子 OSM 常常只畫了一兩成；Overture Maps 的開放建物資料（ODbL，含衛星影像辨識的房屋外框）
+     把不是 OSM 來源的那些另外存成 z13 圖磚（tools/buildings.py 產生 bld/13/x/y.bin），跟 OSM 的一起拉成 3D。 */
+  const EX = { idx: null, z: 13, q: 16384, files: new Map() };
+  function exIndex() {
+    if (EX.idx || EX.loading || q.get('bld') === '0') return;
+    EX.loading = fetch('bld/index.json', { cache: 'force-cache' }).then(r => r.ok ? r.json() : null)
+      .then(j => { EX.idx = new Set(((j && j.tiles) || []).map(([a, b]) => a + ',' + b)); if (j) { EX.z = j.z; EX.q = j.q; } })
+      .catch(() => { EX.idx = new Set(); });
+  }
+  // 圖磚要用的補充資料：null 表示沒有，'wait' 表示還在下載
+  function exFor(T) {
+    if (q.get('bld') === '0') return null;
+    if (!EX.idx) return 'wait';
+    const sh = T.z - EX.z; if (sh < 0) return null;
+    const ex = T.x >> sh, ey = T.y >> sh, key = ex + ',' + ey;
+    if (!EX.idx.has(key)) return null;
+    let F = EX.files.get(key);
+    if (!F) {
+      F = { state: 'wait', x: ex, y: ey, z: EX.z, q: EX.q, list: null, used: 0 }; EX.files.set(key, F);
+      fetch(`bld/${EX.z}/${ex}/${ey}.bin`, { cache: 'force-cache' }).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(async buf => {
+          let u = new Uint8Array(buf);
+          if (u[0] === 0x1f && u[1] === 0x8b) u = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+          F.list = decodeEx(u, ex * 7919 + ey * 104729); F.state = 'ok';
+        }).catch(() => { F.state = 'none'; });
+    }
+    F.used = frameNo;
+    return F.state === 'wait' ? 'wait' : F.state === 'ok' ? F : null;
+  }
+  // 格式：varint 棟數；每棟 varint 點數、高度（公寸，0 = 沒寫）、zigzag 差分座標（圖磚寬 = q）
+  function decodeEx(u, seed) {
+    let p = 0;
+    const uv = () => { let v = 0, m = 1, c; do { c = u[p++]; v += (c & 127) * m; m *= 128; } while (c & 128); return v; };
+    const sv = () => { const v = uv(); return v & 1 ? -(v + 1) / 2 : v / 2; };
+    const n = uv(), out = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = uv(), h = uv() / 10, c = new Float32Array(k * 2);
+      let x = 0, y = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let j = 0; j < k; j++) { x += sv(); y += sv(); c[j * 2] = x; c[j * 2 + 1] = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      out[i] = { c, h, bb: [x0, y0, x1, y1], id: (seed + i * 2654435761) | 0 };
+    }
+    return out;
+  }
+
   /* 建一張圖磚的網格（分段做，每段最多 budget 毫秒）。座標：圖磚西北角為原點，x 往東、y 往南，單位公尺 */
   function* buildTile(T) {
     const { z, x, y } = T, n = 2 ** z;
@@ -205,25 +262,53 @@ const City = (() => {
       const mxx = (lon + 180) / 360, sl = Math.sin(lat * Math.PI / 180), myy = 0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI);
       return [(mxx - mx0) / s, (myy - my0) / s];
     };
-    let k = 0;
-    for (const f of feats) {
-      if ((++k & 63) === 0) yield;
-      const pr = f.properties || {};
-      if (pr.hide_3d) continue;
-      const g = f.geometry; if (!g) continue;
-      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-      for (const poly of polys) {
-        const ring = poly[0]; if (!ring || ring.length < 4) continue;
-        // 地標的位置：藏起來
-        let clon = 0, clat = 0; for (let i = 0; i < ring.length - 1; i++) { clon += ring[i][0]; clat += ring[i][1]; } clon /= ring.length - 1; clat /= ring.length - 1;
-        if (hidden(clon, clat)) continue;
-        const P = []; for (let i = 0; i < ring.length - 1; i++) P.push(toLocal(ring[i]));
+    // 每棟：P（圖磚內公尺座標的外框）、id、h（0 表示沒寫高度）、b0
+    function* items() {
+      let k = 0;
+      for (const f of feats) {
+        if ((++k & 63) === 0) yield null;
+        const pr = f.properties || {};
+        if (pr.hide_3d) continue;
+        const g = f.geometry; if (!g) continue;
+        const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+        for (const poly of polys) {
+          const ring = poly[0]; if (!ring || ring.length < 4) continue;
+          // 地標的位置：藏起來
+          let clon = 0, clat = 0; for (let i = 0; i < ring.length - 1; i++) { clon += ring[i][0]; clat += ring[i][1]; } clon /= ring.length - 1; clat /= ring.length - 1;
+          if (hidden(clon, clat)) continue;
+          const P = []; for (let i = 0; i < ring.length - 1; i++) P.push(toLocal(ring[i]));
+          const id = typeof f.id === 'number' ? f.id : Math.round(clon * 1e5) * 31 + Math.round(clat * 1e5);
+          const h = +pr.render_height || 5, b0 = +pr.render_min_height || 0;
+          yield { P, id, h: h === 5 && b0 === 0 ? 0 : h, b0 };
+        }
+      }
+      // OSM 沒畫到的房子（Overture 開放建物資料補上，見 bld/）：只取外框碰到這張圖磚的
+      const X = T.extra; if (!X) return;
+      // 這張圖磚裡有地標：補充的建物也要藏
+      const near = HIDE.some(([lo, la]) => { const m = maplibregl.MercatorCoordinate.fromLngLat([lo, la]); return m.x > mx0 - 0.0001 && m.x < mx0 + 1 / n + 0.0001 && m.y > my0 - 0.0001 && m.y < my0 + 1 / n + 0.0001; });
+      const sh = T.z - X.z, bx0 = (x - (X.x << sh)) * X.q / 2 ** sh, by0 = (y - (X.y << sh)) * X.q / 2 ** sh, bw = X.q / 2 ** sh;
+      const k2m = 1 / (2 ** X.z) / X.q / s, ox = (X.x / 2 ** X.z - mx0) / s, oy = (X.y / 2 ** X.z - my0) / s;
+      for (let i = 0; i < X.list.length; i++) {
+        if ((i & 255) === 255) yield null;
+        const B = X.list[i], bb = B.bb;
+        if (bb[2] < bx0 || bb[0] > bx0 + bw || bb[3] < by0 || bb[1] > by0 + bw) continue;
+        const c = B.c, P = [];
+        for (let j = 0; j < c.length; j += 2) P.push([ox + c[j] * k2m, oy + c[j + 1] * k2m]);
+        if (near) {
+          const mx = mx0 + P[0][0] * s, my = my0 + P[0][1] * s;
+          if (hidden(mx * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI)) continue;
+        }
+        yield { P, id: B.id, h: B.h, b0: 0 };
+      }
+    }
+    for (const it of items()) {
+      if (!it) { yield; continue; }
+      const { P, id, b0 } = it; let h = it.h;
+      {
         let area = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; } area = Math.abs(area) / 2;
         if (area < 4) continue;
-        const id = typeof f.id === 'number' ? f.id : Math.round(clon * 1e5) * 31 + Math.round(clat * 1e5);
         const r = hash32(id | 0), r2 = hash32((id | 0) ^ 0x5bd1e995);
-        let h = +pr.render_height || 5, b0 = +pr.render_min_height || 0;
-        if (h === 5 && b0 === 0) h = guessHeight(area, r);
+        if (!h) h = guessHeight(area, r);
         if (h - b0 < 0.5) continue;
         const tall = h >= 45, pal = tall ? TALL_RGB : WALL_RGB;
         const base = pal[Math.floor(r2 * pal.length) % pal.length];
@@ -258,7 +343,7 @@ const City = (() => {
       return { vb, ib, n: c.ni };
     });
   }
-  function drop(T) { if (gl && T.chunks) for (const c of T.chunks) { gl.deleteBuffer(c.vb); gl.deleteBuffer(c.ib); } tiles.delete(T.key); }
+  function drop(T) { T.extra = null; if (gl && T.chunks) for (const c of T.chunks) { gl.deleteBuffer(c.vb); gl.deleteBuffer(c.ib); } tiles.delete(T.key); }
 
   // 背景工作：一次做幾毫秒，把等待中的圖磚網格建好
   let job = null;
@@ -266,21 +351,26 @@ const City = (() => {
     timer = 0;
     // 平常每次只做幾毫秒；巡航換景（畫面全黑）時可以多做一點，淡入時建築才已經長好
     const t0 = performance.now(), budget = City.rush ? 60 : COARSE ? 5 : 8;
+    let waits = 0;
     while (performance.now() - t0 < budget) {
       if (!job) {
         const T = queue.shift(); if (!T) return;
         if (!tiles.has(T.key) || T.chunks) continue;
+        const X = exFor(T);
+        // 補充建物還在下載：先排到後面；整個佇列都在等就晚點再來
+        if (X === 'wait' && performance.now() - T.t0 < 8000) { queue.push(T); if (++waits >= queue.length) break; continue; }
+        T.extra = X === 'wait' ? null : X;
         job = { T, it: buildTile(T), t: 0 };
       }
       const ts = performance.now(), r = job.it.next(); job.t += performance.now() - ts;
-      if (r.done) { const T = job.T; T.ms = job.t; job = null; if (tiles.get(T.key) === T && gl) { T.chunks = upload(r.value || []); T.tile = null; if (map) map.triggerRepaint(); } }
+      if (r.done) { const T = job.T; T.ms = job.t; job = null; if (tiles.get(T.key) === T && gl) { T.chunks = upload(r.value || []); T.tile = null; T.extra = null; if (map) map.triggerRepaint(); } }
     }
-    timer = setTimeout(work, 16);
+    timer = setTimeout(work, waits ? 120 : 16);
   }
   function want(tile) {
     const { z, x, y, key } = tile.tileID.canonical;
     let T = tiles.get(key);
-    if (!T) { T = { key, z, x, y, tile, chunks: null, used: frameNo }; tiles.set(key, T); queue.push(T); if (!timer) timer = setTimeout(work, 0); }
+    if (!T) { T = { key, z, x, y, tile, chunks: null, used: frameNo, t0: performance.now() }; tiles.set(key, T); queue.push(T); if (!timer) timer = setTimeout(work, 0); }
     T.used = frameNo;
     return T;
   }
@@ -289,6 +379,7 @@ const City = (() => {
     if (tiles.size < (COARSE ? 40 : 90)) return;
     const list = [...tiles.values()].filter(T => T.used < frameNo - 30).sort((a, b) => a.used - b.used);
     for (const T of list.slice(0, tiles.size - (COARSE ? 30 : 70))) drop(T);
+    if (EX.files.size > 16) for (const [k, F] of EX.files) if (F.state !== 'wait' && F.used < frameNo - 300) EX.files.delete(k);
   }
 
   /* ---------- 狀態 ---------- */
@@ -312,7 +403,10 @@ const City = (() => {
   const LM_MESH = new Map(); // id + 日夜 → 上傳好的網格
   const LM_FIXED = { frame: '#3C4650', spire: '#B9C1C8', beacon: '#FF3B30', ruyi: '#C9A14A', deck: '#8C9298', pier: '#B8BCC0', rail: '#D8DCDF', hexf: '#E9EDF0' };
   function lmColor(L, night) {
-    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8' }[L.id] || '#6F8599';
+    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33' }[L.id] || '#6F8599';
+    const tileOf = { 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E' }[L.id] || '#6B6B6B';
+    // 古蹟、紀念建築晚上打投射燈：牆面亮一點
+    const flood = (hex, k) => night ? mcol(mixHex(hex, '#1A1E24', 0.45), k) : mcol(hex);
     return role => {
       switch (role) {
         case 'glass': return night ? mcol(mixHex(glassOf, '#0B141C', 0.65)) : mcol(glassOf);
@@ -323,6 +417,12 @@ const City = (() => {
         case 'lamp': return night ? mcol('#FFE6B0', 1) : mcol('#9AA1A8');
         case 'beacon': return mcol('#FF3B30', night ? 1 : 0.4);
         case 'ruyi': return night ? mcol('#E6C36A', 0.7) : mcol(LM_FIXED.ruyi);
+        case 'tile': return flood(tileOf, 0.1);
+        case 'red': return flood('#A8322A', 0.15);
+        case 'white': return flood('#ECE9E2', 0.3);
+        case 'brick': return flood('#9A4A36', 0.15);
+        case 'gold': return flood('#E2B54A', 0.35);
+        case 'stone': return flood('#8E8C86', 0.1);
       }
       return mcol(LM_FIXED[role] || '#9AA0A6');
     };
@@ -338,18 +438,6 @@ const City = (() => {
   Blend.onload(name => { if (name === 'landmarks' && map) map.triggerRepaint(); });
 
   /* ---------- 繪製 ---------- */
-  function focusPoints(T) {
-    // 跟拍中的列車位置，與往鏡頭方向 0.6 倍水平距離的點（圖磚本地座標）
-    if (!S.follow || S.followPaused || map.getZoom() < 14.5) return null;
-    try {
-      const pos = tripPos(S.follow, curMin()); if (!pos) return null;
-      const ll = unproj(pos.x, pos.y), a = maplibregl.MercatorCoordinate.fromLngLat(ll);
-      const cam = map.getFreeCameraOptions().position; if (!cam) return null;
-      const n = 2 ** T.z, mx0 = T.x / n, my0 = T.y / n;
-      const ax = (a.x - mx0) / T.s, ay = (a.y - my0) / T.s, bx = ax + ((cam.x - a.x) / T.s) * 0.65, by = ay + ((cam.y - a.y) / T.s) * 0.65;
-      return [ax, ay, bx, by];
-    } catch { return null; }
-  }
   const layer = {
     id: 'city-bld', type: 'custom', renderingMode: '3d',
     onAdd(m, g) { gl = g; prog = compile(g); },
@@ -385,6 +473,8 @@ const City = (() => {
       const tint = night > 0 ? [1 - night * 0.72, 1 - night * 0.68, 1 - night * 0.58] : [1, 1, 1];
       g.uniform3f(U.tint, tint[0], tint[1], tint[2]);
       g.uniform1f(U.alpha, 1);
+      const xr = GL3D.focusClip(matrix);
+      if (xr) { g.uniform4f(U.tc, xr.tc[0], xr.tc[1], xr.tc[2], xr.tc[3]); g.uniform1f(U.xr, xr.r); g.uniform1f(U.asp, xr.asp); } else g.uniform1f(U.xr, 0);
       g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.depthMask(true); g.disable(g.CULL_FACE);
       g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
       const [aP, aU, aN, aC] = prog.a;
@@ -392,8 +482,6 @@ const City = (() => {
       for (const T of list) {
         g.uniformMatrix4fv(U.pm, false, new Float32Array(PlaneGLmul(matrix, T.m)));
         g.uniform1f(U.size, T.size);
-        const fp = focusPoints(T);
-        if (fp) { g.uniform2f(U.fa, fp[0], fp[1]); g.uniform2f(U.fb, fp[2], fp[3]); g.uniform1f(U.xr, 70); } else g.uniform1f(U.xr, 0);
         for (const c of T.chunks) {
           g.bindBuffer(g.ARRAY_BUFFER, c.vb);
           g.vertexAttribPointer(aP, 3, g.FLOAT, false, STRIDE, 0);
@@ -417,7 +505,7 @@ const City = (() => {
       const dkm = Math.hypot((L.ll[0] - c.lng) * 102, (L.ll[1] - c.lat) * 110.6);
       if (dkm > Math.max(4, far)) continue;
       const mesh = lmMesh(L, night); if (!mesh) continue;
-      if (!p) p = GL3D.begin(g);
+      if (!p) { p = GL3D.begin(g); GL3D.xray(g, p, GL3D.focusClip(matrix)); }
       let alt = 0;
       if (terrainOn) try { alt = map.queryTerrainElevation(L.ll) || 0; } catch {}
       GL3D.draw(g, p, mesh, matrix, GL3D.model(L.ll, alt, Math.PI / 2));
@@ -426,6 +514,7 @@ const City = (() => {
 
   function init() {
     if (!map || off) return;
+    exIndex();
     const add = () => {
       if (map.getLayer('city-bld')) return;
       try { map.addLayer(layer, map.getLayer('city3d') ? 'city3d' : undefined); } catch (e) { console.warn('城市圖層加入失敗', e); return; }

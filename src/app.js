@@ -329,6 +329,7 @@ const TrainGL = {
       const c = TrainGL.statics.get('city');
       if (!c || !S.buildings || map.getZoom() < FACADE_ZOOM) return;
       const p = GL3D.begin(gl);
+      GL3D.xray(gl, p, GL3D.focusClip(matrix)); // 擋在列車前面的建築變半透明
       GL3D.draw(gl, p, c.mesh, matrix, c.m);
       gl.disable(gl.BLEND);
     },
@@ -768,8 +769,54 @@ async function updateRealWeather(force) {
 /* ---------- 列車位置 ---------- */
 function updatePositions() {
   const m = curMin();
-  S.positions = [];
-  for (const trip of TRIPS) { const pos = tripPos(trip, m); if (pos) S.positions.push({ trip, pos }); }
+  const all = [];
+  for (const trip of TRIPS) { const pos = tripPos(trip, m); if (pos) all.push({ trip, pos }); }
+  S.positions = untangle(all);
+}
+/* 同一股道上不能有兩列車疊在一起：
+   - 同方向、幾乎同一個位置（或兩列都在跑卻不到一個車長）：時刻表裡重複的班次（例如捷運主線與區間車排在同一分鐘、
+     台鐵換車次直通），只留一列（優先留跟拍中的、即時資料的）
+   - 一列停站、另一列同方向開過去（待避、會車）：停著的那列慢慢移到旁邊的待避線上，開過去之後再移回來 */
+const SIDING = 0.0048; // 待避線離本線的距離（公里）
+let untangleAt = 0;
+function untangle(list) {
+  const now = performance.now(), dt = Math.min(1, (now - (untangleAt || now)) / 1000); untangleAt = now;
+  const cell = new Map(), key = (x, y) => Math.floor(x / 0.3) + ',' + Math.floor(y / 0.3);
+  for (const p of list) { p.trip._sidT = 0; const k = key(p.pos.x, p.pos.y); let a = cell.get(k); if (!a) cell.set(k, a = []); a.push(p); }
+  const drop = new Set();
+  for (const p of list) {
+    if (drop.has(p)) continue;
+    const cx = Math.floor(p.pos.x / 0.3), cy = Math.floor(p.pos.y / 0.3);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const a = cell.get((cx + i) + ',' + (cy + j)); if (!a) continue;
+      for (const q of a) {
+        if (q === p || drop.has(q) || q.trip.sys !== p.trip.sys) continue;
+        let dh = Math.abs(p.pos.heading - q.pos.heading) % (2 * Math.PI); if (dh > Math.PI) dh = 2 * Math.PI - dh;
+        if (dh > 0.7) continue; // 反方向：本來就各走一股道
+        const d = Math.hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y);
+        const len = Math.max(trainLength(p.trip), trainLength(q.trip)) + 0.03;
+        // 兩列都在跑卻在一個車長內：一定是同一列車的重複資料
+        if ((d < 0.008 && p.pos.atStation === q.pos.atStation) || (!p.pos.atStation && !q.pos.atStation && d < len)) {
+          // 重複的班次：留跟拍中的、即時資料的、車次小的
+          const score = t => (t === S.follow ? 4 : 0) + (t.live ? 2 : 0);
+          const lose = score(q.trip) > score(p.trip) || (score(q.trip) === score(p.trip) && q.trip.idx < p.trip.idx) ? p : q;
+          drop.add(lose); if (lose === p) break; continue;
+        }
+        if (d > len) continue;
+        // 待避：停著的移到待避線；兩列都停著就讓後到（剩下停站時間長）的那列移過去
+        const w = p.pos.atStation && !q.pos.atStation ? p : q.pos.atStation && !p.pos.atStation ? q
+          : p.pos.atStation ? (p.pos.dwell < q.pos.dwell ? p : q) : null;
+        if (w) w.trip._sidT = 1;
+      }
+      if (drop.has(p)) break;
+    }
+  }
+  for (const p of list) {
+    const t = p.trip, cur = t._sid || 0, tgt = t._sidT * SIDING;
+    // 移過去要在進站前慢慢偏過去，大約 4 秒換完一股道
+    t._sid = tgt > cur ? Math.min(tgt, cur + SIDING * dt / 4) : Math.max(tgt, cur - SIDING * dt / 4);
+  }
+  return drop.size ? list.filter(p => !drop.has(p)) : list;
 }
 let lastCars = 0, lastDots = 0, bgLights = [];
 function pushTrains(force) {

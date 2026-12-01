@@ -527,6 +527,14 @@ function planeMesh(type, airline, gearDown, lo = false) {
 /* ---------- 共用的繪製程式 ----------
    打光：主光（跟地圖的日夜、方位一樣）＋天空與地面的環境光＋一點點亮面反光，曲面才看得出立體；
    自發光的部分（亮著的車窗、車燈）不受光線影響 */
+// 半透明判斷（GL3D 與城市建築共用）：在畫面上離列車 r 以內、而且比列車近的地方變淡
+const XRAY_GLSL = `
+  float xray(vec4 clip, vec4 tc, float r, float asp) {
+    vec2 d = (clip.xy / clip.w - tc.xy / tc.w) * vec2(asp, 1.0);
+    float near = 1.0 - smoothstep(tc.w * 0.9, tc.w * 0.99, clip.w);
+    float inR = 1.0 - smoothstep(r * 0.75, r * 1.25, length(d));
+    return mix(1.0, 0.16, near * inR);
+  }`;
 const GL3D = {
   progs: new WeakMap(),
   prog(gl) {
@@ -535,7 +543,7 @@ const GL3D = {
     const prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
       uniform mat4 u_pm; uniform mat3 u_r; uniform vec3 u_light; uniform vec3 u_lc; uniform float u_li;
-      attribute vec3 a_pos; attribute vec3 a_n; attribute vec4 a_c; varying vec3 v_c;
+      attribute vec3 a_pos; attribute vec3 a_n; attribute vec4 a_c; varying vec3 v_c; varying vec4 v_clip;
       void main() {
         vec3 n = normalize(u_r * a_n);
         float d = max(dot(n, u_light), 0.0);
@@ -546,10 +554,17 @@ const GL3D = {
         vec3 lit = a_c.rgb * mix(vec3(1.0), u_lc, 0.35) * k + sp * u_lc;
         v_c = mix(lit, a_c.rgb, a_c.a);
         gl_Position = u_pm * vec4(a_pos, 1.0);
+        v_clip = gl_Position;
       }`));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float; uniform float u_alpha; varying vec3 v_c; void main() { gl_FragColor = vec4(clamp(v_c, 0.0, 1.0), u_alpha); }`));
+    // u_xr > 0：跟拍時，擋在鏡頭與列車之間的部分變半透明（畫面上列車周圍、而且比列車近）
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision highp float; uniform float u_alpha; uniform vec4 u_tc; uniform float u_xr; uniform float u_asp; varying vec3 v_c; varying vec4 v_clip;
+      void main() {
+        float a = u_alpha;
+        if (u_xr > 0.0) a *= xray(v_clip, u_tc, u_xr, u_asp);
+        gl_FragColor = vec4(clamp(v_c, 0.0, 1.0), a);
+      }`.replace('void main()', XRAY_GLSL + ' void main()')));
     gl.linkProgram(prog);
-    p = { prog, pm: gl.getUniformLocation(prog, 'u_pm'), r: gl.getUniformLocation(prog, 'u_r'), light: gl.getUniformLocation(prog, 'u_light'), lc: gl.getUniformLocation(prog, 'u_lc'), li: gl.getUniformLocation(prog, 'u_li'), alpha: gl.getUniformLocation(prog, 'u_alpha'),
+    p = { prog, tc: gl.getUniformLocation(prog, 'u_tc'), xr: gl.getUniformLocation(prog, 'u_xr'), asp: gl.getUniformLocation(prog, 'u_asp'), pm: gl.getUniformLocation(prog, 'u_pm'), r: gl.getUniformLocation(prog, 'u_r'), light: gl.getUniformLocation(prog, 'u_light'), lc: gl.getUniformLocation(prog, 'u_lc'), li: gl.getUniformLocation(prog, 'u_li'), alpha: gl.getUniformLocation(prog, 'u_alpha'),
       attrs: ['a_pos', 'a_n', 'a_c'].map(a => gl.getAttribLocation(prog, a)) };
     this.progs.set(gl, p); return p;
   },
@@ -581,11 +596,27 @@ const GL3D = {
   begin(gl, alpha = 1) {
     const p = this.prog(gl), L = this.light();
     gl.useProgram(p.prog);
-    gl.uniform3fv(p.light, L.dir); gl.uniform3fv(p.lc, L.lc); gl.uniform1f(p.li, L.li); gl.uniform1f(p.alpha, alpha);
+    gl.uniform3fv(p.light, L.dir); gl.uniform3fv(p.lc, L.lc); gl.uniform1f(p.li, L.li); gl.uniform1f(p.alpha, alpha); gl.uniform1f(p.xr, 0);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE);
     if (alpha < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
     p.bound = null;
     return p;
+  },
+  // 跟拍時讓擋住列車的建築變半透明：xr 是列車在畫面上的位置（clip 座標）與半徑，null 表示不用
+  xray(gl, p, xr) {
+    if (!xr) { gl.uniform1f(p.xr, 0); return; }
+    gl.uniform4f(p.tc, xr.tc[0], xr.tc[1], xr.tc[2], xr.tc[3]); gl.uniform1f(p.xr, xr.r); gl.uniform1f(p.asp, xr.asp);
+    if (!gl.isEnabled(gl.BLEND)) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+  },
+  // 列車（跟拍中）在畫面上的位置：回傳給 xray() 用的參數
+  focusClip(matrix) {
+    if (typeof S === 'undefined' || !S.follow || S.followPaused || !map || map.getZoom() < 13.5) return null;
+    let pos; try { pos = tripPos(S.follow, curMin()); } catch { return null; } if (!pos) return null;
+    const mc = maplibregl.MercatorCoordinate.fromLngLat(unproj(pos.x, pos.y), 4), v = [mc.x, mc.y, mc.z, 1], tc = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) tc[i] += matrix[j * 4 + i] * v[j];
+    if (tc[3] <= 0) return null;
+    const c = map.getCanvas();
+    return { tc, r: 0.3, asp: c.width / Math.max(1, c.height) };
   },
   // matrix：地圖的投影矩陣；m：模型矩陣（本地公尺 → 墨卡托），兩者用雙精度相乘
   draw(gl, p, mesh, matrix, m) {
