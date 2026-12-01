@@ -5,10 +5,24 @@
    "lm-85",
    "lm-danjiang",
    "lm-kpmc",
-   "lm-dagang"
+   "lm-dagang",
+   "lm-shinkong",
+   "lm-grand",
+   "lm-cks",
+   "lm-sys",
+   "lm-pres",
+   "lm-arena",
+   "lm-opera",
+   "lm-tcold",
+   "lm-roundhouse",
+   "lm-chihkan",
+   "lm-chimei",
+   "lm-lianchi",
+   "lm-weiwuying",
+   "lm-eluanbi"
   ],
-  "tris": 19764,
-  "bytes": 165794
+  "tris": 31809,
+  "bytes": 263820
  },
  "people": {
   "models": [

@@ -427,5 +427,6 @@ def dagang():
 
 
 def build(pack, specs):
-    for fn in (taipei101, tuntex85, danjiang, popmusic, dagang):
+    import landmarks2
+    for fn in (taipei101, tuntex85, danjiang, popmusic, dagang) + landmarks2.MODELS:
         pack.add(fn())

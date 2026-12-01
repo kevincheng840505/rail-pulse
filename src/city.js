@@ -5,7 +5,8 @@
    遠處的窗格小於一個像素時改畫平均顏色，不會閃爍成摩爾紋。
    OSM 沒有高度的建築（圖磚給預設 5 公尺）依面積推估樓層，整片街區才不會一樣高。
    跟拍列車時，畫面上擋在列車前面的大樓變半透明（像 X 光），整座城市仍然是實心的。
-   地標：台北 101、高雄 85 大樓、淡江大橋、高雄流行音樂中心、大港橋用 Blender 做的精細模型（tools/blender/landmarks.py），
+   地標：台北 101、高雄 85 大樓、淡江大橋、高雄流行音樂中心、大港橋，以及全台各地的紀念建築、車站、廟宇、燈塔，用 Blender 做的精細模型
+   （tools/blender/landmarks.py、landmarks2.py），
    擺在真實位置上，並把同一位置的 OSM 建物藏起來。 */
 const City = (() => {
   const MINZ = 13;                  // 這個縮放以上才畫建築（圖磚的建築從 z13 開始）
@@ -24,6 +25,20 @@ const City = (() => {
     { id: 'lm-danjiang', name: '淡江大橋', ll: [121.417844, 25.175536], hide: [[121.417844, 25.175536, 16]] },
     { id: 'lm-kpmc', name: '高雄流行音樂中心', ll: [120.288919, 22.61806], hide: [[120.288919, 22.61806, 30], [120.292007, 22.618573, 30]] },
     { id: 'lm-dagang', name: '大港橋', ll: [120.283726, 22.6176], hide: [] },
+    { id: 'lm-shinkong', name: '新光摩天大樓', ll: [121.515312, 25.045964], hide: [[121.515312, 25.045964, 48]] },
+    { id: 'lm-grand', name: '圓山大飯店', ll: [121.526278, 25.078592], hide: [[121.526278, 25.078592, 62]] },
+    { id: 'lm-cks', name: '中正紀念堂', ll: [121.521781, 25.034655], hide: [[121.521781, 25.034655, 80]] },
+    { id: 'lm-sys', name: '國父紀念館', ll: [121.560292, 25.04001], hide: [[121.560292, 25.04001, 72]] },
+    { id: 'lm-pres', name: '總統府', ll: [121.511982, 25.039981], hide: [[121.511982, 25.039981, 72]] },
+    { id: 'lm-arena', name: '台北小巨蛋', ll: [121.5501, 25.050721], hide: [[121.5501, 25.050721, 85]] },
+    { id: 'lm-opera', name: '台中國家歌劇院', ll: [120.640517, 24.162926], hide: [[120.640517, 24.162926, 68]] },
+    { id: 'lm-tcold', name: '台中舊火車站', ll: [120.685266, 24.136915], hide: [[120.685266, 24.136915, 30]] },
+    { id: 'lm-roundhouse', name: '彰化扇形車庫', ll: [120.540099, 24.085886], hide: [[120.540099, 24.085886, 45]] },
+    { id: 'lm-chihkan', name: '赤崁樓', ll: [120.202658, 22.997633], hide: [[120.202658, 22.997633, 13], [120.202567, 22.997477, 13]] },
+    { id: 'lm-chimei', name: '奇美博物館', ll: [120.226294, 22.934395], hide: [[120.226294, 22.934395, 105]] },
+    { id: 'lm-lianchi', name: '蓮池潭龍虎塔', ll: [120.292514, 22.680568], hide: [[120.292514, 22.680568, 10], [120.292444, 22.680385, 10]] },
+    { id: 'lm-weiwuying', name: '衛武營', ll: [120.342396, 22.622918], hide: [[120.342396, 22.622918, 130]] },
+    { id: 'lm-eluanbi', name: '鵝鑾鼻燈塔', ll: [120.852659, 21.902236], hide: [[120.852659, 21.902236, 7]] },
   ];
   const HIDE = LANDMARKS.flatMap(L => L.hide);
   function hidden(lon, lat) {
@@ -269,6 +284,8 @@ const City = (() => {
       }
       // OSM 沒畫到的房子（Overture 開放建物資料補上，見 bld/）：只取外框碰到這張圖磚的
       const X = T.extra; if (!X) return;
+      // 這張圖磚裡有地標：補充的建物也要藏
+      const near = HIDE.some(([lo, la]) => { const m = maplibregl.MercatorCoordinate.fromLngLat([lo, la]); return m.x > mx0 - 0.0001 && m.x < mx0 + 1 / n + 0.0001 && m.y > my0 - 0.0001 && m.y < my0 + 1 / n + 0.0001; });
       const sh = T.z - X.z, bx0 = (x - (X.x << sh)) * X.q / 2 ** sh, by0 = (y - (X.y << sh)) * X.q / 2 ** sh, bw = X.q / 2 ** sh;
       const k2m = 1 / (2 ** X.z) / X.q / s, ox = (X.x / 2 ** X.z - mx0) / s, oy = (X.y / 2 ** X.z - my0) / s;
       for (let i = 0; i < X.list.length; i++) {
@@ -277,6 +294,10 @@ const City = (() => {
         if (bb[2] < bx0 || bb[0] > bx0 + bw || bb[3] < by0 || bb[1] > by0 + bw) continue;
         const c = B.c, P = [];
         for (let j = 0; j < c.length; j += 2) P.push([ox + c[j] * k2m, oy + c[j + 1] * k2m]);
+        if (near) {
+          const mx = mx0 + P[0][0] * s, my = my0 + P[0][1] * s;
+          if (hidden(mx * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI)) continue;
+        }
         yield { P, id: B.id, h: B.h, b0: 0 };
       }
     }
@@ -382,7 +403,10 @@ const City = (() => {
   const LM_MESH = new Map(); // id + 日夜 → 上傳好的網格
   const LM_FIXED = { frame: '#3C4650', spire: '#B9C1C8', beacon: '#FF3B30', ruyi: '#C9A14A', deck: '#8C9298', pier: '#B8BCC0', rail: '#D8DCDF', hexf: '#E9EDF0' };
   function lmColor(L, night) {
-    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8' }[L.id] || '#6F8599';
+    const glassOf = { 'lm-101': '#5D8A8C', 'lm-85': '#5B6F86', 'lm-kpmc': '#7FA2B8', 'lm-shinkong': '#7A6448', 'lm-arena': '#3D4B58', 'lm-weiwuying': '#34424F', 'lm-opera': '#262C33' }[L.id] || '#6F8599';
+    const tileOf = { 'lm-grand': '#D9A33A', 'lm-cks': '#2F5DA8', 'lm-sys': '#D8A132', 'lm-pres': '#5E8A86', 'lm-tcold': '#3C4650', 'lm-roundhouse': '#5A5E63', 'lm-chihkan': '#5A524B', 'lm-chimei': '#6E9C8C', 'lm-lianchi': '#B8432E' }[L.id] || '#6B6B6B';
+    // 古蹟、紀念建築晚上打投射燈：牆面亮一點
+    const flood = (hex, k) => night ? mcol(mixHex(hex, '#1A1E24', 0.45), k) : mcol(hex);
     return role => {
       switch (role) {
         case 'glass': return night ? mcol(mixHex(glassOf, '#0B141C', 0.65)) : mcol(glassOf);
@@ -393,6 +417,12 @@ const City = (() => {
         case 'lamp': return night ? mcol('#FFE6B0', 1) : mcol('#9AA1A8');
         case 'beacon': return mcol('#FF3B30', night ? 1 : 0.4);
         case 'ruyi': return night ? mcol('#E6C36A', 0.7) : mcol(LM_FIXED.ruyi);
+        case 'tile': return flood(tileOf, 0.1);
+        case 'red': return flood('#A8322A', 0.15);
+        case 'white': return flood('#ECE9E2', 0.3);
+        case 'brick': return flood('#9A4A36', 0.15);
+        case 'gold': return flood('#E2B54A', 0.35);
+        case 'stone': return flood('#8E8C86', 0.1);
       }
       return mcol(LM_FIXED[role] || '#9AA0A6');
     };
