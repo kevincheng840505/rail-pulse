@@ -306,15 +306,26 @@ const City = (() => {
   const OFF_TREES = /[?&]trees=0/.test(location.search);
   const GRID = COARSE ? 22 : 18, MAXT = COARSE ? 2500 : 9000;
   const LEAF = [[62, 102, 58], [74, 116, 62], [52, 90, 56], [86, 124, 70], [66, 98, 50]];
-  function* forest(woods, toLocal, T, gx, gy, RP, c, out) {
-    const size = T.size, polys = [];
+  function* forest(woods, water, toLocal, T, gx, gy, RP, c, out) {
+    const size = T.size, polys = [], wet = [];
+    // 水面（河、湖、海）裡不種樹
+    for (const f of water) {
+      const g = f.geometry; if (!g) continue;
+      const ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const pc of ps) {
+        const ring = pc[0].map(toLocal);
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of ring) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+        wet.push({ ring, holes: pc.slice(1).map(r => r.map(toLocal)), x0, y0, x1, y1 });
+      }
+    }
+    const inWater = (x, y) => wet.some(W => x >= W.x0 && x <= W.x1 && y >= W.y0 && y <= W.y1 && inPoly(x, y, W.ring) && !W.holes.some(h => inPoly(x, y, h)));
     for (const f of woods) {
       const g = f.geometry; if (!g) continue;
       const ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
       for (const pc of ps) {
         const rings = pc.map(r => r.map(toLocal));
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of rings[0]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
-        polys.push({ park: f.sourceLayer === 'park' || (f.layer && f.layer['source-layer'] === 'park') || !f.properties.class || f.properties.class === 'park', rings, x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(size, x1), y1: Math.min(size, y1) });
+        polys.push({ park: f.properties.class === 'park', rings, x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(size, x1), y1: Math.min(size, y1) });
       }
     }
     const nearRail = (x, y) => {
@@ -344,7 +355,7 @@ const City = (() => {
           for (let t = 0; t < m; t++) {
             const rt = hash32(id ^ (t * 0x2c1b + 7)), a = rt * 6.283, d = t ? 3 + hash32(id ^ (t * 0x3d4d + 3)) * 4 : 0;
             const tx = x + Math.cos(a) * d, ty = y + Math.sin(a) * d;
-            if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+            if (tx < 0 || ty < 0 || tx >= size || ty >= size || inWater(tx, ty)) continue;
             if (c.nv > 64000) { out.push(c); c = Chunk(); }
             tree(c, tx, ty, (t ? 6 : 9) + rt * 6, (t ? 2.8 : 3.8) + hash32(id ^ 0x27d4 ^ t) * 2, leaf, rt);
             n++;
@@ -485,9 +496,12 @@ const City = (() => {
     if (T.z >= 14 && !OFF_TREES) {
       const woods = [];
       try { T.tile.querySourceFeatures(woods, { sourceLayer: 'landcover', filter: ['in', ['get', 'class'], ['literal', ['wood', 'forest']]] }); } catch {}
-      try { T.tile.querySourceFeatures(woods, { sourceLayer: 'park' }); } catch {}
+      // 公園只取一般公園（國家公園、保護區範圍很大，會把城鎮、水面都種滿樹）
+      try { T.tile.querySourceFeatures(woods, { sourceLayer: 'park', filter: ['==', ['get', 'class'], 'park'] }); } catch {}
+      const water = [];
+      if (woods.length) try { T.tile.querySourceFeatures(water, { sourceLayer: 'water' }); } catch {}
       yield;
-      if (woods.length) c = yield* forest(woods, toLocal, T, gx, gy, RP, c, out);
+      if (woods.length) c = yield* forest(woods, water, toLocal, T, gx, gy, RP, c, out);
     }
     if (c.ni) out.push(c);
     T.hb = hbIndex(HB, T.size);
