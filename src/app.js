@@ -929,6 +929,7 @@ let flightId = 0;
 const ground = ll => { if (!terrainOn) return 0; try { return map.queryTerrainElevation(ll) || 0; } catch { return 0; } };
 const viewName = () => (VIEWS.find(v => v.id === S.view) || VIEWS[0]).name;
 // 依視角算出攝影機位置（from）與注視點（to），回傳 MapLibre 的鏡頭參數
+// 每個視角的鏡頭都放在夠高的地方斜看下來（仰角大約 40～50 度）：沿線四、五層樓的建築就擋不到列車，鏡頭也不必閃來閃去
 function viewCamera(trip, pos, now, dt) {
   const L = liveryOf(trip), H = L.h * EX, len = trainLength(trip);
   const near = Math.min(len, 0.12);
@@ -937,17 +938,17 @@ function viewCamera(trip, pos, now, dt) {
     case 'persp': {
       // 斜上方透視：看得到整列車與周圍街區
       to = trackPoint(trip, pos.km - Math.min(len * 0.45, 0.12)); ta = 0;
-      from = offsetPt(to, -190 * M, 150 * M); fa = 190; break;
+      from = offsetPt(to, -190 * M, 150 * M); fa = 250; break;
     }
     case 'side': {
       // 以車頭為主：從斜前方側面看車頭與前兩三節
       const head = trackPoint(trip, pos.km - 3 * M);
-      from = offsetPt(head, 34 * M, 38 * M); fa = 7; to = head; ta = H * 0.5; break;
+      from = offsetPt(head, 34 * M, 38 * M); fa = 55; to = head; ta = H * 0.5; break;
     }
     case 'orbit': {
       // 繞著車頭轉
       const head = trackPoint(trip, pos.km - 2 * M), a = now * 0.00011;
-      from = { x: head.x + Math.cos(a) * 55 * M, y: head.y + Math.sin(a) * 55 * M }; fa = 24; to = head; ta = H * 0.5; break;
+      from = { x: head.x + Math.cos(a) * 55 * M, y: head.y + Math.sin(a) * 55 * M }; fa = 60; to = head; ta = H * 0.5; break;
     }
     case 'trackside': {
       // 站在前方軌道旁等列車經過，過了再換下一個點
@@ -955,14 +956,14 @@ function viewCamera(trip, pos, now, dt) {
         const km = pos.km + 0.22, p = trackPoint(trip, km), side = (Math.random() < 0.5 ? -1 : 1) * 24 * M;
         S.ts = { trip, km, pt: offsetPt(p, 0, side) };
       }
-      from = S.ts.pt; fa = 5; to = trackPoint(trip, pos.km - Math.min(len * 0.2, 0.03)); ta = H * 0.5; anchor = null; break;
+      from = S.ts.pt; fa = 30; to = trackPoint(trip, pos.km - Math.min(len * 0.2, 0.03)); ta = H * 0.5; anchor = null; break;
     }
     case 'aerial': {
       to = trackPoint(trip, pos.km - near * 0.5); from = offsetPt(to, -110 * M, 0); fa = 340; ta = 0; break;
     }
     default: { // chase：從列車後上方往前看，車頭落在畫面中間
       to = trackPoint(trip, pos.km + 12 * M); ta = H * 0.5;
-      from = offsetPt(trackPoint(trip, pos.km - Math.min(80 * M, len * 0.9 + 25 * M)), 0, 4 * M); fa = H + 24;
+      from = offsetPt(trackPoint(trip, pos.km - Math.min(80 * M, len * 0.9 + 25 * M)), 0, 4 * M); fa = H + 60;
     }
   }
   // 讓攝影機相對注視點的位置平滑變化（彎道時鏡頭慢慢轉，不會跳）
