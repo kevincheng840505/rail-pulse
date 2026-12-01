@@ -1,4 +1,15 @@
 {
+ "landmarks": {
+  "models": [
+   "lm-101",
+   "lm-85",
+   "lm-danjiang",
+   "lm-kpmc",
+   "lm-dagang"
+  ],
+  "tris": 19764,
+  "bytes": 165794
+ },
  "people": {
   "models": [
    "p-shoe",

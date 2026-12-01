@@ -168,6 +168,7 @@ const Basemap = {
     // 地景模式的山影在省電畫質也開（山影本身不貴，貴的是 3D 地形）
     for (const l of ART_LAYERS) try { map.setLayoutProperty(l, 'visibility', vis(!real && (l !== 'hills' || !Quality.low || land) && (!/^b/.test(l) || S.buildings))); } catch {}
     if (!land) try { map.setPaintProperty('hills', 'hillshade-exaggeration', 0.55); map.setPaintProperty('wood', 'fill-opacity', 0.6); map.setPaintProperty('grass', 'fill-opacity', 0.35); } catch {}
+    try { City.sync(); } catch {}
     document.body.classList.toggle('realmap', real);
     document.body.classList.toggle('landmap', land);
     syncTerrain(true);
@@ -394,6 +395,8 @@ function initMap() {
     try { map.moveLayer('buildings'); } catch {}
     // 附近的大樓、行道樹、路燈（3D 模型，見 Facade 與 TrainGL.cityLayer）；車站月台、雨棚、高架橋畫在 trains3d 裡
     map.addLayer(TrainGL.cityLayer);
+    // 真實建物輪廓、夜景窗燈、地標精模（src/city.js）
+    try { City.init(); } catch (e) { console.warn(e); }
     map.addSource('lamps', { type: 'geojson', data: EMPTY });
     map.addLayer({ id: 'lamp-glow', type: 'circle', source: 'lamps', minzoom: FACADE_ZOOM,
       paint: { 'circle-color': '#FFD48A', 'circle-blur': 1, 'circle-pitch-alignment': 'map', 'circle-opacity': 0,
@@ -413,6 +416,7 @@ function initMap() {
     for (const l of ['city3d', 'lamp-glow']) map.setLayoutProperty(l, 'visibility', S.buildings ? 'visible' : 'none');
     S.mapReady = true;
     perfMark('地圖樣式就緒');
+    try { City.init(); } catch {}
     applyQuality();
     if (Basemap.pref !== 'art') Basemap.apply();
     applyLook(true); pushTrains(true);
@@ -461,6 +465,7 @@ function syncTerrain(force) {
   if (want === terrainOn && !force) return;
   terrainOn = want;
   try { map.setTerrain(want ? { source: 'dem', exaggeration: 1.5 } : null); } catch {}
+  try { City.sync(); } catch {}
 }
 /* 套用畫質：像素比、山影、建築立面與月台旅客、地形 */
 function applyQuality() {
@@ -679,6 +684,8 @@ const Facade = (() => {
       if (!ring || ring.length < 4 || ring.length > 80) continue;
       const pts = ring.map(([lon, lat]) => proj(lat, lon));
       const d = Math.hypot(pts[0][0] - cx, pts[0][1] - cy);
+      // 地標（101、85 大樓…）另有精細模型
+      { let lo = 0, la = 0; for (let i = 0; i < ring.length - 1; i++) { lo += ring[i][0]; la += ring[i][1]; } if (City.hidden(lo / (ring.length - 1), la / (ring.length - 1))) continue; }
       if (d > R) continue;
       const key = Math.round(pts[0][0] * 1e5) + ',' + Math.round(pts[0][1] * 1e5) + ',' + h;
       if (seen.has(key)) continue; seen.add(key);
@@ -695,7 +702,7 @@ const Facade = (() => {
       const seed = hash(B.key);
       const pts = outset(B.pts, 0.00025).slice(0, -1).map(([lon, lat]) => L(...proj(lat, lon)));
       buildingMesh(mb, pts, B.h, B.b0, { detail: i < DETAIL_N, lit: P.lit, on: 0.32 + seed * 0.25, hash: k => hash(B.key + k),
-        wall: mixHex(WALLS[Math.floor(seed * 60) % WALLS.length], P.bld, P.lit ? 0.6 : 0.35), band, rim, glass, shop, roof: mixHex('#8E9296', P.bld, 0.4) });
+        wall: mixHex(WALLS[Math.floor(seed * 60) % WALLS.length], P.bld, P.lit ? 0.6 : 0.35), band, rim, glass, shop, roof: P.lit ? '#2C3138' : mixHex('#8E9296', P.bld, 0.4) });
     });
     roofs(cand, mb, P, L);
     const lamps = streets(cx, cy, mb, P, tiles, L);
@@ -1304,7 +1311,7 @@ function toggleBtn(id, key, apply) {
 toggleBtn('#terrainbtn', 'terrain', () => syncTerrain(true));
 $('#qualityrow').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setQuality(b.dataset.v); });
 renderQualityBtns();
-toggleBtn('#buildbtn', 'buildings', on => { for (const l of ['buildings', 'bld-edge', 'city3d', 'lamp-glow']) map.setLayoutProperty(l, 'visibility', on && !(Basemap.real && /^b/.test(l)) ? 'visible' : 'none'); });
+toggleBtn('#buildbtn', 'buildings', on => { for (const l of ['buildings', 'bld-edge', 'city3d', 'lamp-glow']) map.setLayoutProperty(l, 'visibility', on && !(Basemap.real && /^b/.test(l)) ? 'visible' : 'none'); try { City.sync(); } catch {} });
 $('#baserow').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) Basemap.set(b.dataset.v); });
 Basemap.render();
 toggleBtn('#labelbtn', 'labels', on => map.setLayoutProperty('st-label', 'visibility', on ? 'visible' : 'none'));
@@ -1432,7 +1439,7 @@ function closeIntro(then) {
   then();
 }
 // 班次與軌道載入完成前先停用開場按鈕，避免漫遊或選車時還沒有列車
-const startBtns = [$('#startroam'), $('#startpick')];
+const startBtns = [$('#startroam'), $('#startpick'), $('#startcruise')].filter(Boolean);
 startBtns.forEach(b => { b.disabled = true; });
 $('#startroam').addEventListener('click', () => closeIntro(() => setRoam(true)));
 $('#startpick').addEventListener('click', () => closeIntro(openPicker));
