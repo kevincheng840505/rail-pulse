@@ -82,7 +82,7 @@ body.clean #notice { top:calc(env(safe-area-inset-top,0px) + 18px); }
 #loccard .bar i { display:block; height:100%; background:var(--tone); transform-origin:left; }
 body.clean #loccard { bottom:calc(env(safe-area-inset-bottom,0px) + 24px); }
 /* 到站播報：跟拍的列車快進站時，畫面上方中央的「下一站」字卡（毛玻璃、左邊路線色條、底下倒數細線） */
-#arrive { position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 76px); z-index:4; pointer-events:none; min-width:min(300px, calc(100% - 28px)); max-width:calc(100% - 28px); box-sizing:border-box;
+#arrive { position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 112px); z-index:4; pointer-events:none; min-width:min(300px, calc(100% - 28px)); max-width:calc(100% - 28px); box-sizing:border-box;
   padding:12px 22px 12px 24px; border-radius:16px; background:var(--glass); backdrop-filter:blur(16px) saturate(1.2); -webkit-backdrop-filter:blur(16px) saturate(1.2); border:1px solid var(--line);
   opacity:0; transform:translate(-50%, -10px); transition:opacity .8s ease, transform .8s ease; overflow:hidden; --tone:var(--accent); text-align:left; }
 #arrive::before { content:''; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--tone); }
@@ -98,9 +98,9 @@ body.clean #loccard { bottom:calc(env(safe-area-inset-bottom,0px) + 24px); }
 #arrive .xf .chip::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--c); margin-right:5px; vertical-align:1px; }
 #arrive .bar { margin-top:10px; height:2px; background:var(--line); border-radius:2px; overflow:hidden; }
 #arrive .bar i { display:block; height:100%; background:var(--tone); transform-origin:left; }
-body.clean #arrive { top:calc(env(safe-area-inset-top,0px) + 28px); }
+body.clean #arrive { top:calc(env(safe-area-inset-top,0px) + 62px); }
 body.airwatch #arrive { display:none; }
-@media (max-width: 640px) { #arrive { top:calc(env(safe-area-inset-top,0px) + 64px); padding:10px 16px 10px 18px; } #arrive .nm { font-size:26px; } }
+@media (max-width: 640px) { #arrive { top:calc(env(safe-area-inset-top,0px) + 104px); padding:10px 16px 10px 18px; } #arrive .nm { font-size:26px; } }
 #sharetoast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 140px); transform:translate(-50%, 8px); z-index:6; padding:8px 16px; border-radius:999px; font-size:13px; opacity:0; pointer-events:none; transition:opacity .4s ease, transform .4s ease; }
 #sharetoast.on { opacity:1; transform:translate(-50%, 0); }
 #caption .next .lab .plat { margin-left:8px; padding:0 7px; border-radius:999px; border:1px solid var(--line); color:var(--ink); font-size:11px; }

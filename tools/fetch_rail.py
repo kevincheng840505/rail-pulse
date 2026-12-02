@@ -34,6 +34,10 @@ QUERY = """[out:json][timeout:600];
 );
 out body geom;""".format(s=BBOX[0], w=BBOX[1], n=BBOX[2], e=BBOX[3])
 
+# 阿里山林鐵各站里程（公里），補洞時依比例放車站
+AFR_KM = {"嘉義": 0, "北門": 1.6, "鹿麻產": 6.9, "竹崎": 14.2, "木屐寮": 17.1, "樟腦寮": 21.6, "獨立山": 27.3, "梨園寮": 30.7,
+          "交力坪": 34.0, "水社寮": 37.6, "奮起湖": 45.7, "多林": 49.6, "十字路": 54.1, "屏遮那": 59.1, "二萬平": 66.6, "阿里山": 71.4}
+
 # 不適合用來規劃營運路線的側線
 SKIP_SERVICE = {"yard", "siding", "spur"}
 
@@ -301,7 +305,18 @@ def main():
                 pts, _ = g.path(pa, pb, 400, limit=chain * k_lim + 2000)
                 if pts:
                     break
-            if pts:
+            if pts and sys_ == "AFR" and all(names[k] in AFR_KM for k in range(i, j + 1)):
+                # 林鐵山區車站座標不準：依官方里程比例切
+                cum = [0]
+                for m in range(1, len(pts)):
+                    cum.append(cum[-1] + haversine(pts[m - 1], pts[m]))
+                k0, k1 = AFR_KM[names[i]], AFR_KM[names[j]]
+                cuts = [0]
+                for k in range(i + 1, j):
+                    want = cum[-1] * (AFR_KM[names[k]] - k0) / (k1 - k0)
+                    cuts.append(max(cuts[-1] + 1, min(len(pts) - 2, min(range(len(pts)), key=lambda m: abs(cum[m] - want)))))
+                cuts.append(len(pts) - 1)
+            elif pts:
                 cuts, lo = [0], 0
                 for k in range(i + 1, j):
                     q = stations[(sys_, names[k])]
@@ -310,15 +325,15 @@ def main():
                     cuts.append(best)
                     lo = best
                 cuts.append(len(pts) - 1)
-                if all(cuts[m] < cuts[m + 1] for m in range(len(cuts) - 1)):
-                    for m in range(len(cuts) - 1):
-                        key = "%s:%s|%s" % (sys_, names[i + m], names[i + m + 1])
-                        seg = pts[cuts[m]:cuts[m + 1] + 1]
-                        segments[key] = [[round(x, 5), round(y, 5)] for x, y in simplify(seg)]
-                        missing.remove(key)
-                        filled += 1
-                    for m in range(1, len(cuts) - 1):
-                        snapped["%s:%s" % (sys_, names[i + m])] = pts[cuts[m]]
+            if pts and all(cuts[m] < cuts[m + 1] for m in range(len(cuts) - 1)):
+                for m in range(len(cuts) - 1):
+                    key = "%s:%s|%s" % (sys_, names[i + m], names[i + m + 1])
+                    seg = pts[cuts[m]:cuts[m + 1] + 1]
+                    segments[key] = [[round(x, 5), round(y, 5)] for x, y in simplify(seg)]
+                    missing.remove(key)
+                    filled += 1
+                for m in range(1, len(cuts) - 1):
+                    snapped["%s:%s" % (sys_, names[i + m])] = pts[cuts[m]]
             i = j
     print("補洞", filled, "個區間", flush=True)
 

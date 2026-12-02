@@ -1914,7 +1914,7 @@ async function boot() {
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
     const r = await fetch('data/rail.json', { signal: ctl.signal });
     clearTimeout(tm);
-    if (r.ok) { const rd = await r.json(); applyRailData(rd); try { Crossings.load(rd); } catch (e) { console.warn('平交道資料', e); } }
+    if (r.ok) { const rd = await r.json(); applyRailData(rd); S.railData = rd; } // 平交道（crossing.js）第一格時從這裡讀
   } catch (e) { console.warn('軌道線形載入失敗，改用站間直線', e); }
   perfMark('軌道線形 rail.json');
   generateAll();

@@ -72,7 +72,9 @@ const Crossings = (() => {
     return mbDone(mb);
   }
 
+  let loaded = null;
   function frame(now) {
+    if (S.railData && loaded !== S.railData) { loaded = S.railData; try { load(loaded); } catch (e) { console.warn('平交道資料', e); } }
     if (!S.mapReady || !LIST.length || now - lastAt < 100) return;
     lastAt = now;
     const z = map.getZoom();
