@@ -5414,8 +5414,11 @@ function platformNo(t, i) {
   let fwd;
   if ((t.sys === 'TRA' || t.sys === 'THSR' || t.sys === 'AFR') && /^\d+/.test(t.no)) fwd = parseInt(t.no, 10) % 2 === 1;
   else {
-    const L = t.line, a = L ? L.nodes.indexOf(node) : -1, b = L ? L.nodes.indexOf(t.nodes[Math.min(i + 1, t.nodes.length - 1)]) : -1, c = L ? L.nodes.indexOf(t.nodes[Math.max(0, i - 1)]) : -1;
-    fwd = b > a || (b < 0 && c >= 0 && c < a) || (a >= 0 && b < 0 && c < 0);
+    // 用下一站判斷方向；終點站沒有下一站，改用前一站（以前終點站會被算成反方向的月台）
+    const L = t.line, at = k => L ? L.nodes.indexOf(t.nodes[k]) : -1, a = at(i);
+    if (L && L.loop) fwd = t.dest === '環狀順行';
+    else if (i < t.nodes.length - 1) fwd = at(i + 1) > a;
+    else fwd = i > 0 ? at(i - 1) < a : true;
   }
   const n = Math.max(1, stationTracks(node, t));
   let slot = 1;
