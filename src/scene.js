@@ -25,7 +25,7 @@ const NOSE_SHAPE = {
   LRT:      { tipH: 0.72, hp: 1.0,  tipW: 0.6,  wp: 2.4 },
 };
 // 每節車廂單側的車門數
-const DOORS = { THSR: 1, TEMU2000: 1, TEMU1000: 1, EMU3000: 2, E1000: 2, CHUKUANG: 2, EMU900: 3, TRTC: 4, TRTC_BR: 2, TRTC_Y: 3, TYMC: 3, TYMC_X: 2, TMRT: 4, KRTC: 4, LRT: 1 };
+const DOORS = { THSR: 1, TEMU2000: 1, TEMU1000: 1, EMU3000: 2, E1000: 2, CHUKUANG: 2, EMU900: 3, TRTC: 4, TRTC_BR: 2, TRTC_Y: 3, TYMC: 3, TYMC_X: 2, TMRT: 4, KRTC: 4, LRT: 1, LRT_NT: 2, AFR: 2 };
 /* 尺寸依各車型公開規格（維基百科）：700T 中間車 25 m、寬 3.38 m、高 3.65 m、車鼻約 8 m；
    普悠瑪 20.7 m／太魯閣 20.5 m、寬 2.9 m；EMU3000、EMU900 20.3 m、寬 2.9 m；
    北捷高運量 C371／C381 23.5 m、寬 3.18 m、高 3.585 m、單側 4 門，不鏽鋼車身配藍色飾條；
@@ -46,6 +46,10 @@ const LIVERY = {
   TMRT:     { n:2,  len:22,   w:2.9,  h:3.6,  gap:0.5, nose:2.5, body:'#E4E8EB', roof:'#B4BAC0', name:'台中捷運' },
   KRTC:     { n:3,  len:23.5, w:3.2,  h:3.6,  gap:0.5, nose:1.5, body:'#C9CED3', roof:'#A9AFB5', steel:true, name:'高雄捷運' },
   LRT:      { n:5,  len:6.8,  w:2.65, h:3.4,  gap:0,   nose:1.5, body:'#F1F3F1', roof:'#7CBD52', name:'輕軌' },
+  // 淡海、安坑輕軌：台灣車輛製 5 節低地板車，全長約 34 m、寬 2.65 m
+  LRT_NT:   { n:5,  len:6.8,  w:2.65, h:3.5,  gap:0,   nose:1.6, body:'#F3F4F2', stripe:'#8CC63F', roof:'#C9CED3', name:'輕軌' },
+  // 阿里山林鐵 SPC 柴聯車／阿里山號：762 mm 窄軌，車廂短而窄，紅色車身配米白腰帶
+  AFR:      { n:6,  len:13.4, w:2.25, h:3.05, gap:0.6, nose:1.2, body:'#B8322A', stripe:'#EFE4CC', stripe2:'#EFE4CC', roof:'#5C5F63', cab:'#B8322A', name:'林鐵' },
 };
 function liveryOf(trip) {
   if (trip.sys === 'THSR') return LIVERY.THSR;
@@ -59,7 +63,9 @@ function liveryOf(trip) {
   }
   const id = trip.line && trip.line.id;
   if (trip.sys === 'TRTC') return id === 'BR' ? LIVERY.TRTC_BR : id === 'Y' ? LIVERY.TRTC_Y : LIVERY.TRTC;
-  if (trip.sys === 'KRTC' && id === 'KC') return LIVERY.LRT;
+  if (trip.sys === 'KLRT') return LIVERY.LRT;
+  if (trip.sys === 'NTM') { const k = 'LRT_NT:' + id; return LIVERY[k] || (LIVERY[k] = { ...LIVERY.LRT_NT, stripe: trip.color || LIVERY.LRT_NT.stripe }); }
+  if (trip.sys === 'AFR') return LIVERY.AFR;
   if (trip.sys === 'TYMC' && /直達/.test((trip.type || '') + (trip.name || ''))) return LIVERY.TYMC_X;
   return LIVERY[trip.sys] || LIVERY.TRTC;
 }
@@ -211,7 +217,8 @@ const walker = (out, pts, d, base, id) => { const p = alongPath(pts, d); personF
 const LEVEL_H = 8;      // 一層樓高（公尺）
 const RAMP = 0.034;     // 每公尺高差需要的坡道長度（公里），約 3% 的坡度
 const LINE_GROUP = { OL: 'O' }; // 同一條線的支線（中和新蘆線的蘆洲支線）放在同一層
-const levelKey = trip => trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : 'L:' + (trip.line ? LINE_GROUP[trip.line.id] || trip.line.id : trip.type);
+// 林鐵在嘉義和台鐵同一層（地面），不要被當成另一層墊高
+const levelKey = trip => trip.sys === 'AFR' ? 'TRA' : trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : 'L:' + (trip.line ? LINE_GROUP[trip.line.id] || trip.line.id : trip.type);
 let LEVELS = null;
 function buildLevels() {
   LEVELS = new Map(); LEVELS.n = TRIPS.length;
@@ -398,7 +405,7 @@ const PLATFORM = {
   LRT:  { h: 0.35, w: 3.0, roof: '#DDE3E6', accent: null },
   MRT:  { h: 1.0,  w: 4.5, roof: '#CBD2D8', accent: null },
 };
-function platformSpec(trip) { return trip.sys === 'THSR' ? PLATFORM.THSR : trip.sys === 'TRA' ? PLATFORM.TRA : trip.sys === 'LRT' || /輕軌/.test(trip.type) ? PLATFORM.LRT : PLATFORM.MRT; }
+function platformSpec(trip) { return trip.sys === 'THSR' ? PLATFORM.THSR : trip.sys === 'TRA' ? PLATFORM.TRA : trip.sys === 'AFR' || trip.sys === 'KLRT' || /輕軌/.test(trip.type) ? PLATFORM.LRT : PLATFORM.MRT; }
 /* 車站的股道配置（台鐵、高鐵）：從中線往外是 本線（通過的車走）→ 月台股道 1 → 月台 → 月台股道 2 → 月台…
    停站的車一定開進月台股道，月台兩邊都有車可以停（島式月台）；本線留給不停站、開過去的車。
    大站（轉乘站、樞紐、下面名單）每個方向 2 條月台股道，小站 1 條。捷運、輕軌維持月台直接在本線旁 */

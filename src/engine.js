@@ -261,8 +261,9 @@ function genTHSR() {
 
 /* ---------- 捷運 / 輕軌 ---------- */
 function genMRT() {
+  const out = [];
   for (const L of LINES) {
-    if (L.sys === 'TRA' || L.sys === 'THSR') continue;
+    if (L.sys === 'TRA' || L.sys === 'THSR' || L.sys === 'AFR') continue;
     const [hwPeak, hwOff] = L.hw;
     for (const nodes of [L.nodes, L.nodes.slice().reverse()]) {
       const startOff = nodes === L.nodes ? 0 : 1.5;
@@ -271,11 +272,49 @@ function genMRT() {
         const h = t / 60;
         const peak = (h >= 7 && h < 9.5) || (h >= 17 && h < 19.5);
         const times = buildTimes(nodes, () => true, t, L.spd, 0.35, 0.15, 1.03);
-        registerTrip({ sys:L.sys, no:'', line:L, type:L.label || L.name, color:L.color, car:'', nodes, times,
+        out.push({ sys:L.sys, no:'', line:L, type:L.label || L.name, color:L.color, car:'', nodes, times,
           origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false, seq:j++ });
         t += peak ? hwPeak : hwOff;
       }
     }
+  }
+  spreadTrips(out);
+  out.forEach(registerTrip);
+}
+
+/* ---------- 阿里山林業鐵路 ----------
+   TDX 沒有林鐵的班表，依林業保育署公告的固定班次整理（每天差不多）：
+   本線 嘉義 09:00 開往阿里山、10:00 開往奮起湖，下午各一班回嘉義；
+   祝山線看日出（12 月約 05:40 開），沼平線、神木線白天每 30～40 分一班 */
+const AFR_STOPS = new Set('北門 竹崎 交力坪 奮起湖 十字路 二萬平'.split(' '));
+// dur：全程分鐘數（山路之字形、螺旋，站間直線距離換算不準，直接用官方全程時間）
+const AFR_SERVICES = [
+  { no:'1', type:'阿里山號', wp:['嘉義','阿里山'], at:['09:00'], dur:205 },
+  { no:'2', type:'阿里山號', wp:['阿里山','嘉義'], at:['13:30'], dur:195 },
+  { no:'11', type:'中興號', wp:['嘉義','奮起湖'], at:['10:00'], dur:140 },
+  { no:'12', type:'中興號', wp:['奮起湖','嘉義'], at:['14:10'], dur:130 },
+  { no:'51', type:'祝山線', wp:['阿里山','祝山'], at:['05:40'] },
+  { no:'52', type:'祝山線', wp:['祝山','阿里山'], at:['07:00', '07:40'] },
+  { no:'31', type:'沼平線', wp:['阿里山','沼平'], from:'08:30', to:'16:00', hw:40 },
+  { no:'32', type:'沼平線', wp:['沼平','阿里山'], from:'08:45', to:'16:15', hw:40 },
+  { no:'41', type:'神木線', wp:['阿里山','神木'], from:'09:00', to:'16:00', hw:35 },
+  { no:'42', type:'神木線', wp:['神木','阿里山'], from:'09:15', to:'16:15', hw:35 },
+];
+function genAFR() {
+  for (const s of AFR_SERVICES) {
+    const L = LINES.find(L => L.sys === 'AFR' && L.nodes.some(n => n.name === s.wp[1]) && L.nodes.some(n => n.name === s.wp[0]));
+    if (!L) continue;
+    const a = L.nodes.findIndex(n => n.name === s.wp[0]), b = L.nodes.findIndex(n => n.name === s.wp[1]);
+    const nodes = a < b ? L.nodes.slice(a, b + 1) : L.nodes.slice(b, a + 1).reverse();
+    const times = s.at ? s.at.map(hm) : [];
+    if (s.hw) for (let t = hm(s.from); t <= hm(s.to); t += s.hw) times.push(t);
+    times.forEach((t0, j) => {
+      // 本線約 20 km/h（之字形路線、螺旋爬山），支線短、慢慢開
+      const main = L.id === 'AF', times = buildTimes(nodes, n => AFR_STOPS.has(n.name), t0, main ? 23 : 12, main ? 3 : 1, main ? 1 : 0.5, 1.05);
+      if (s.dur) { const k = s.dur / (times[times.length - 1].arr - t0); for (const x of times) { x.arr = t0 + (x.arr - t0) * k; x.dep = t0 + (x.dep - t0) * k; } }
+      registerTrip({ sys:'AFR', no:s.no + (j ? '-' + (j + 1) : ''), line:L, type:s.type, color:L.color, car:'林鐵 SPC 柴聯車', nodes, times,
+        origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false });
+    });
   }
 }
 
@@ -288,7 +327,33 @@ function resetTrips(keep) {
 
 function generateAll() {
   resetTrips();
-  genTRA(); genTHSR(); genMRT();
+  genTRA(); genTHSR(); genMRT(); genAFR();
+}
+
+/* 共用路段上的班次錯開：區間車和全線車、兩條支線（例如中和新蘆線的迴龍、蘆洲）在共用的路段上，
+   如果剛好同一分鐘經過，畫面上兩列疊在一起只會剩一列。全線車先排好，其餘的班次在第一個共用的區間
+   如果和已排好的班次相差不到間隔的 1/4，就移到前後兩班的正中間 */
+function spreadTrips(trips) {
+  const li = new Map(LINES.map((L, i) => [L, i]));
+  const order = trips.slice().sort((a, b) => (li.get(a.line) - li.get(b.line)) || ((b.nodes.length === b.line.nodes.length) - (a.nodes.length === a.line.nodes.length)));
+  const idx = new Map(); // "站>站" -> 已排好的班次在這一段的開車時間
+  for (const t of order) {
+    let k = -1, deps = null;
+    for (let i = 0; i < t.nodes.length - 1; i++) { const d = idx.get(t.nodes[i].id + '>' + t.nodes[i + 1].id); if (d && d.length) { k = i; deps = d; break; } }
+    if (deps) {
+      const me = t.times[k].dep;
+      let prev = -Infinity, next = Infinity;
+      for (const v of deps) { if (v <= me && v > prev) prev = v; if (v > me && v < next) next = v; }
+      if (prev > -Infinity && next < Infinity) {
+        const gap = next - prev;
+        if (Math.min(me - prev, next - me) < gap / 4) { const sh = (prev + next) / 2 - me; for (const x of t.times) { x.arr += sh; x.dep += sh; } }
+      } else if (prev > -Infinity && me - prev < 1) { for (const x of t.times) { x.arr += 2; x.dep += 2; } }
+    }
+    for (let i = 0; i < t.nodes.length - 1; i++) {
+      const key = t.nodes[i].id + '>' + t.nodes[i + 1].id; let d = idx.get(key); if (!d) idx.set(key, d = []);
+      d.push(t.times[i].dep);
+    }
+  }
 }
 
 /* ---------- 位置計算 ---------- */
@@ -537,7 +602,7 @@ const TDX = {
     trips.forEach(registerTrip);
   },
   /* ---------- 捷運與輕軌：TDX 站間行駛時間、班距、首末班車 ---------- */
-  METRO_OPS: [['TRTC', 'TRTC'], ['TYMC', 'TYMC'], ['TMRT', 'TMRT'], ['KRTC', 'KRTC'], ['KLRT', 'KRTC']],
+  METRO_OPS: [['TRTC', 'TRTC'], ['TYMC', 'TYMC'], ['TMRT', 'TMRT'], ['KRTC', 'KRTC'], ['KLRT', 'KLRT'], ['NTMC', 'TRTC'], ['NTDLRT', 'NTM'], ['NTALRT', 'NTM']],
   async loadMetro(cred) {
     // 捷運站間時間、班距、首末班車很少變：讀到的存在瀏覽器 3 天，再開頁直接用，不必再排 15 個 TDX 請求
     const all = await Promise.all(this.METRO_OPS.map(async ([op, sys]) => {
@@ -550,8 +615,10 @@ const TDX = {
       if (D.s2s.length && D.fl.length) cacheDB.set(key, { t: Date.now(), s2s: D.s2s, freq: D.freq, fl: D.fl });
       return D;
     }));
-    const trips = [], covered = new Set();
-    const zh = v => normName(typeof v === 'string' ? v : v && (v.Zh_tw || v.zh_tw) || '');
+    const trips = [], covered = new Set(), done = new Set();
+    // 站名比對：各家寫法不同（「三重站」「臺鐵美術館」「灣仔內(大順鼎山)」），去掉括號與結尾的「站」（「台北車站」除外）
+    const st = s => { s = normName(s).replace(/[（(].*?[)）]/g, ''); return s.length > 2 && s.endsWith('站') && !s.endsWith('車站') ? s.slice(0, -1) : s; };
+    const zh = v => st(typeof v === 'string' ? v : v && (v.Zh_tw || v.zh_tw) || '');
     const wd = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(Date.now() + 8 * 3600e3).getUTCDay()];
     const tod = s => { if (!s || !/^\d{1,2}:\d{2}/.test(s)) return null; let m = hm(s); if (m < 180) m += 1440; return m; };
     for (const D of all) {
@@ -560,8 +627,12 @@ const TDX = {
       for (const r of D.s2s) for (const x of (r.TravelTimes || [])) {
         const a = zh(x.FromStationName), b = zh(x.ToStationName);
         if (!a || !b || !(x.RunTime > 0)) continue;
-        run.set(a + '>' + b, x.RunTime / 60); if (!run.has(b + '>' + a)) run.set(b + '>' + a, x.RunTime / 60);
-        if (x.StopTime > 0) { dwell.set(a, x.StopTime / 60); if (!dwell.has(b)) dwell.set(b, x.StopTime / 60); }
+        // 同一對車站可能出現好幾次（機捷、環狀輕軌列出任兩站，反方向繞一圈的也算），取最短的那個才是相鄰兩站
+        const v = x.RunTime / 60, k1 = a + '>' + b, k2 = b + '>' + a;
+        if (!(run.get(k1) <= v)) run.set(k1, v);
+        if (!(run.get(k2) <= v)) run.set(k2, v);
+        // 高雄捷運每站都填 300 秒（實際約 30 秒），停站時間最多算 40 秒
+        if (x.StopTime > 0) { const w = Math.min(40, x.StopTime) / 60; dwell.set(a, w); if (!dwell.has(b)) dwell.set(b, w); }
       }
       // 今天適用的班距
       const freqOf = (routeId, lineId) => {
@@ -579,18 +650,33 @@ const TDX = {
       for (const r of D.s2s) {
         const tt = (r.TravelTimes || []).slice().sort((a, b) => (a.Sequence || 0) - (b.Sequence || 0));
         if (!tt.length) continue;
-        const names = [zh(tt[0].FromStationName), ...tt.map(x => zh(x.ToStationName))];
+        // 車站順序：依序號第一次出現的先後。台北捷運只列相鄰兩站，機捷、高雄輕軌卻列出「任兩站」的組合，
+        // 這樣排兩種都對；起訖同一站（環狀輕軌繞一圈）表示環狀線，最後接回起點
+        const names = [], seen = new Set(); let loop = false;
+        for (const x of tt) {
+          const a = zh(x.FromStationName), b = zh(x.ToStationName);
+          if (a === b) { loop = true; continue; }
+          for (const v of [a, b]) if (v && !seen.has(v)) { seen.add(v); names.push(v); }
+        }
+        if (names.length < 2) continue;
         // 找出包含這條路線全部車站、且順序連續的本站路線
-        let L = null, i0 = -1, rev = false;
+        let L = null, i0 = -1, rev = false, best = null;
         for (const C of LINES) {
           if (C.sys !== D.sys) continue;
-          const nm = C.nodes.map(n => normName(n.name));
-          for (const [seq, flip] of [[names, false], [names.slice().reverse(), true]]) {
+          const nm = C.nodes.map(n => st(n.name)), ring = C.loop && nm[0] === nm[nm.length - 1];
+          const base = ring || loop ? names.concat(names[0]) : names;
+          for (const [seq, flip] of [[base, false], [base.slice().reverse(), true]]) {
             const k = nm.indexOf(seq[0]);
-            if (k >= 0 && seq.every((x, j) => nm[k + j] === x) && (!L || C.nodes.length < L.nodes.length)) { L = C; i0 = k; rev = flip; }
+            if (k >= 0 && seq.every((x, j) => nm[k + j] === x) && (!L || C.nodes.length < L.nodes.length)) { L = C; i0 = k; rev = flip; best = seq.slice(); }
           }
         }
         if (!L) continue;
+        names.length = 0; names.push(...best);
+        // 同一條路線的去程、回程常各給一筆，兩筆都會產生雙向班次，只用第一筆（以前高雄、台中捷運因此每班車重複兩次）
+        const dk = L.id + ':' + i0 + ':' + names.length;
+        if (done.has(dk)) continue;
+        done.add(dk);
+        if (rev) rev = false; // names 已經換成路線上的順序
         const F = freqOf(r.RouteID, r.LineID);
         if (F === false) continue; // 今天不開行
         // 只有跑完整條路線的資料才取代推估班次；只對到區間車時保留原本的全線推估
@@ -599,13 +685,18 @@ const TDX = {
         const dirs = [rev ? seg.slice().reverse() : seg, rev ? seg : seg.slice().reverse()];
         const heads = ((F && F.Headways) || []).map(h => ({ a: tod(h.StartTime), b: tod(h.EndTime), hw: ((+h.MinHeadwayMins || +h.MaxHeadwayMins) + (+h.MaxHeadwayMins || +h.MinHeadwayMins)) / 2 }))
           .filter(h => h.a != null && h.b != null && h.hw > 0).map(h => (h.b <= h.a ? { ...h, b: h.b + 1440 } : h));
+        // 有班距資料但每一段都是 0（例如松山—台電大樓區間車目前停駛）：今天不開，不要改用推估班距
+        if (F && (F.Headways || []).length && !heads.length) continue;
         const hwAt = t => { const h = heads.find(h => t >= h.a && t < h.b) || heads.find(h => t + 1440 >= h.a && t + 1440 < h.b); return h ? h.hw : null; };
         const [hwPeak, hwOff] = L.hw;
+        // 區間車（只跑一段的路線）和全線車班距常一樣：錯開半個班距，不然兩班車在共用路段疊在一起，畫面上只剩一列
+        const part = names.length < L.nodes.length;
         dirs.forEach((nodes, d) => {
-          const o = normName(nodes[0].name), z = normName(nodes[nodes.length - 1].name);
+          const o = st(nodes[0].name), z = st(nodes[nodes.length - 1].name);
           const fl = firstLast(o, z);
           let t0 = fl && tod(fl.FirstTrainTime), t1 = fl && tod(fl.LastTrainTime);
           if (t0 == null) t0 = heads.length ? Math.min(...heads.map(h => h.a)) + d * 1.5 : hm('06:00') + d * 1.5;
+          if (part) t0 += (hwAt(t0) || hwOff) / 2;
           if (t1 == null) t1 = heads.length ? Math.max(...heads.map(h => h.b)) : 24 * 60;
           if (t1 <= t0) t1 += 1440;
           // 頭尾不完整的路段（區間車）班距由同一路線的資料決定；全線車都沒有時才用原本的估計
@@ -614,10 +705,10 @@ const TDX = {
             const times = []; let c = t;
             for (let k = 0; k < nodes.length; k++) {
               if (k) {
-                const a = normName(nodes[k - 1].name), b = normName(nodes[k].name);
+                const a = st(nodes[k - 1].name), b = st(nodes[k].name);
                 c += run.get(a + '>' + b) || segLen(nodes[k - 1], nodes[k], 1.03) / L.spd * 60 + 0.3;
               }
-              const dw = k && k < nodes.length - 1 ? (dwell.get(normName(nodes[k].name)) || 0.35) : 0;
+              const dw = k && k < nodes.length - 1 ? (dwell.get(st(nodes[k].name)) || 0.35) : 0;
               times.push({ arr: c, dep: c + dw, stop: true }); c += dw;
             }
             trips.push({ sys: L.sys, no: '', line: L, type: L.label || L.name, color: L.color, car: '', nodes, times,
@@ -637,6 +728,7 @@ const TDX = {
         });
       }
     }
+    spreadTrips(trips);
     return { trips, covered };
   },
   /* 以 TDX 資料產生的捷運班次取代同一路線的推估班次 */

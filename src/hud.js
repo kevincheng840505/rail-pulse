@@ -148,7 +148,7 @@ function hudStats() {
   return { c, total: c.tra + c.hsr + c.mrt, air, lines, live,
     ontime: liveN ? Math.round((1 - lateN / liveN) * 1000) / 10 : 100, avg: liveN ? sum / liveN : 0, lateN };
 }
-const SYS_ORDER = { TRA: 0, THSR: 1, TRTC: 2, TYMC: 3, TMRT: 4, KRTC: 5 };
+const SYS_ORDER = { TRA: 0, AFR: 0.5, THSR: 1, TRTC: 2, NTM: 2.5, TYMC: 3, TMRT: 4, KRTC: 5, KLRT: 6 };
 let hudRKey = '';
 function renderHudR() {
   const s = hudStats(), wx = lookWx(), W = WEATHER[wx] || WEATHER.clear, r = S.realWx;

@@ -30,6 +30,7 @@ QUERY = """[out:json][timeout:600];
 (
   way["railway"~"^(rail|subway|light_rail|narrow_gauge|monorail)$"]({s},{w},{n},{e});
   node["railway"~"^(station|halt|stop)$"]["name"]({s},{w},{n},{e});
+  node["railway"="level_crossing"]({s},{w},{n},{e});
 );
 out body geom;""".format(s=BBOX[0], w=BBOX[1], n=BBOX[2], e=BBOX[3])
 
@@ -87,6 +88,8 @@ def way_class(tags):
     rw = tags.get("railway")
     if rw in ("subway", "light_rail", "monorail"):
         return "metro"
+    if rw == "narrow_gauge":
+        return "ng"  # 762 mm 窄軌：阿里山林鐵（台鐵是 1067 mm，在 OSM 是 railway=rail）
     if tags.get("highspeed") == "yes":
         return "hsr"
     return "rail"
@@ -100,6 +103,9 @@ SYSTEM_CLASSES = {
     "TYMC": [("metro", "rail")],
     "TMRT": [("metro",), ("metro", "rail")],
     "KRTC": [("metro",), ("metro", "rail")],
+    "KLRT": [("metro",), ("metro", "rail")],
+    "NTM": [("metro",), ("metro", "rail")],
+    "AFR": [("ng",), ("ng", "rail")],
 }
 
 
@@ -170,6 +176,16 @@ class Graph:
         return [self.coord[n] for n in out], best
 
 
+def seg_dist(p, a, b):
+    """點 p 到線段 ab 的距離（公尺，近似平面）。"""
+    kx, ky = 111320 * math.cos(math.radians(p[1])), 110570
+    ax, ay, bx, by = (a[0] - p[0]) * kx, (a[1] - p[1]) * ky, (b[0] - p[0]) * kx, (b[1] - p[1]) * ky
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy
+    t = 0 if L2 == 0 else max(0, min(1, -(ax * dx + ay * dy) / L2))
+    return math.hypot(ax + dx * t, ay + dy * t)
+
+
 def simplify(pts, tol_m=12):
     """Douglas-Peucker（以公尺為單位的近似平面）。"""
     if len(pts) < 3:
@@ -198,9 +214,12 @@ def simplify(pts, tol_m=12):
 
 def main():
     raw = json.loads(Path(sys.argv[1]).read_text()) if len(sys.argv) > 1 else download()
-    ways, osm_st = [], {}
+    ways, osm_st, xings = [], {}, []
     for el in raw.get("elements", []):
         if el.get("type") == "node":
+            if el.get("tags", {}).get("railway") == "level_crossing":
+                xings.append((el["lon"], el["lat"]))
+                continue
             nm = el.get("tags", {}).get("name")
             if nm:
                 osm_st.setdefault(norm(nm), []).append((el["lon"], el["lat"]))
@@ -208,7 +227,10 @@ def main():
         if el.get("type") != "way" or "geometry" not in el or "nodes" not in el:
             continue
         tags = el.get("tags", {})
-        if tags.get("service") in SKIP_SERVICE or tags.get("usage") in ("industrial", "military", "tourism"):
+        if tags.get("service") in SKIP_SERVICE or tags.get("usage") in ("industrial", "military"):
+            continue
+        # 觀光鐵道只留窄軌（阿里山林鐵），其他（糖鐵、園區小火車）不要拿來規劃台鐵路線
+        if tags.get("usage") == "tourism" and tags.get("railway") != "narrow_gauge":
             continue
         ways.append({"nodes": el["nodes"], "geometry": el["geometry"], "cls": way_class(tags)})
     print("軌道路段", len(ways), flush=True)
@@ -256,10 +278,36 @@ def main():
             found = [sa] + [q for q in found if q != sa and q != sb] + [sb]
             segments[key] = [[round(x, 5), round(y, 5)] for x, y in simplify(found)]
 
+    # 平交道：OSM 的 railway=level_crossing（道路與鐵路平面交叉），只留落在台鐵、林鐵區間線形 20 公尺內的
+    crossings = {}
+    grid = {}
+    for key, pts in segments.items():
+        if not key.startswith(("TRA:", "AFR:")):
+            continue
+        for i, p in enumerate(pts):
+            grid.setdefault((int(p[0] * 200), int(p[1] * 200)), []).append((key, i))
+    for q in xings:
+        gx, gy = int(q[0] * 200), int(q[1] * 200)
+        best = None
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for key, i in grid.get((gx + dx, gy + dy), ()):
+                    pts = segments[key]
+                    for j in (i - 1, i):
+                        if j < 0 or j + 1 >= len(pts):
+                            continue
+                        d = seg_dist(q, pts[j], pts[j + 1])
+                        if d < 20 and (best is None or d < best[0]):
+                            best = (d, key)
+        if best:
+            crossings.setdefault(best[1], []).append([round(q[0], 6), round(q[1], 6)])
+    print("平交道", sum(len(v) for v in crossings.values()), "/", len(xings), flush=True)
+
     out = {
         "source": "© OpenStreetMap contributors (ODbL)",
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "segments": segments,
+        "crossings": crossings,
         # 車站在軌道上的位置；沒有軌道線形的車站用 OSM 校正後的座標
         "stations": {k: [round(v[0], 5), round(v[1], 5)] for k, v in
                      {**{"%s:%s" % k: v for k, v in stations.items()}, **snapped}.items()},

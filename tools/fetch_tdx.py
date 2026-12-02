@@ -7,7 +7,8 @@
 輸出資料夾裡已經有的檔案會沿用：每天才變一次的資料（時刻表、捷運）每小時才重抓。"""
 import json, os, sys, time, urllib.parse, urllib.request
 
-OPS = ["TRTC", "TYMC", "TMRT", "KRTC", "KLRT"]
+# NTMC 新北捷運環狀線、NTDLRT 淡海輕軌、NTALRT 安坑輕軌：TDX 沒有的項目抓不到就略過，網站改用推估班表
+OPS = ["TRTC", "TYMC", "TMRT", "KRTC", "KLRT", "NTMC", "NTDLRT", "NTALRT"]
 # (路徑, 多久重抓一次（秒）)
 JOBS = [("v2/Rail/TRA/LiveTrainDelay", 0)]
 JOBS += [(f"v2/Air/FIDS/Airport/{k}/{ap}", 0) for ap in ["TPE", "TSA", "KHH", "RMQ"] for k in ["Departure", "Arrival"]]
