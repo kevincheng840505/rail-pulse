@@ -278,6 +278,50 @@ def main():
             found = [sa] + [q for q in found if q != sa and q != sb] + [sb]
             segments[key] = [[round(x, 5), round(y, 5)] for x, y in simplify(found)]
 
+    # 補洞：連續幾個區間找不到線形（通常是中間的車站在 OSM 沒有站名、座標又差太遠，例如阿里山林鐵獨立山的螺旋線），
+    # 改從前後有線形的車站之間整段找路，再把中間的車站放到路徑上離它最近的點、切成一段段
+    filled = 0
+    for sys_, names in lines:
+        i = 0
+        while i < len(names) - 1:
+            if ("%s:%s|%s" % (sys_, names[i], names[i + 1])) not in missing:
+                i += 1
+                continue
+            j = i + 1
+            while j < len(names) - 1 and ("%s:%s|%s" % (sys_, names[j], names[j + 1])) in missing:
+                j += 1
+            a, b = names[i], names[j]
+            pa = snapped.get("%s:%s" % (sys_, a), stations[(sys_, a)])
+            pb = snapped.get("%s:%s" % (sys_, b), stations[(sys_, b)])
+            chain = sum(haversine(stations[(sys_, names[k])], stations[(sys_, names[k + 1])]) for k in range(i, j))
+            k_lim = 3.5 if sys_ == "AFR" else 1.6
+            pts = None
+            for classes in SYSTEM_CLASSES[sys_]:
+                g = graphs.get(classes) or graphs.setdefault(classes, Graph(ways, set(classes)))
+                pts, _ = g.path(pa, pb, 400, limit=chain * k_lim + 2000)
+                if pts:
+                    break
+            if pts:
+                cuts, lo = [0], 0
+                for k in range(i + 1, j):
+                    q = stations[(sys_, names[k])]
+                    best = min(range(lo, len(pts)), key=lambda m: haversine(pts[m], q))
+                    best = max(best, lo + 1) if best < len(pts) - 1 else len(pts) - 2
+                    cuts.append(best)
+                    lo = best
+                cuts.append(len(pts) - 1)
+                if all(cuts[m] < cuts[m + 1] for m in range(len(cuts) - 1)):
+                    for m in range(len(cuts) - 1):
+                        key = "%s:%s|%s" % (sys_, names[i + m], names[i + m + 1])
+                        seg = pts[cuts[m]:cuts[m + 1] + 1]
+                        segments[key] = [[round(x, 5), round(y, 5)] for x, y in simplify(seg)]
+                        missing.remove(key)
+                        filled += 1
+                    for m in range(1, len(cuts) - 1):
+                        snapped["%s:%s" % (sys_, names[i + m])] = pts[cuts[m]]
+            i = j
+    print("補洞", filled, "個區間", flush=True)
+
     # 平交道：OSM 的 railway=level_crossing（道路與鐵路平面交叉），只留落在台鐵、林鐵區間線形 20 公尺內的
     crossings = {}
     grid = {}

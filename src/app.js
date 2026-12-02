@@ -365,7 +365,7 @@ const DOT = COARSE ? 1.35 : 1; // 手機上列車圓點放大 // 這個縮放以
    更新時只重算矩陣，不必重算三角形；鏡頭和車身一定是同一格的位置。 */
 const TrainGL = {
   // 每組各自一份清單：背景車廂、跟拍的列車、附近的列車、月台旅客
-  groups: { cars: { minz: CAR_ZOOM }, focus: { minz: CAR_ZOOM }, near: { minz: CAR_ZOOM }, people: { minz: 16 } },
+  groups: { cars: { minz: CAR_ZOOM }, focus: { minz: CAR_ZOOM }, near: { minz: CAR_ZOOM }, people: { minz: 16 }, xing: { minz: 15 } },
   gl: null, meshes: new Map(),
   set(name, list) {
     const g = this.groups[name];
@@ -1349,10 +1349,66 @@ function trainTitle(t) {
   if (t.no) return `${t.type} ${t.no} 次`;
   return t.type;
 }
+/* 月台編號：依網站 3D 車站的配置（scene.js 的 stationLayout），和畫面上列車停的那一條對得上。
+   順行（台鐵、高鐵單號車次／捷運往路線終點方向）從第 1 月台起編，逆行接在後面；大站每個方向兩條月台股道。
+   TDX 沒有逐車的月台資料，所以這是網站自己的編號，不是車站實際的月台號碼 */
+function platformNo(t, i) {
+  const node = t.nodes[i]; if (!node || !t.times[i] || !t.times[i].stop) return 0;
+  let fwd;
+  if ((t.sys === 'TRA' || t.sys === 'THSR' || t.sys === 'AFR') && /^\d+/.test(t.no)) fwd = parseInt(t.no, 10) % 2 === 1;
+  else {
+    const L = t.line, a = L ? L.nodes.indexOf(node) : -1, b = L ? L.nodes.indexOf(t.nodes[Math.min(i + 1, t.nodes.length - 1)]) : -1, c = L ? L.nodes.indexOf(t.nodes[Math.max(0, i - 1)]) : -1;
+    fwd = b > a || (b < 0 && c >= 0 && c < a) || (a >= 0 && b < 0 && c < 0);
+  }
+  const n = Math.max(1, stationTracks(node, t));
+  let slot = 1;
+  if (t._stopAt && t._stopAt.node === node && t._slot) slot = Math.min(t._slot, n);
+  else { const m = SLOT_MEM.get(t.idx + '|' + node.id); if (m) slot = Math.min(m, n); }
+  return fwd ? slot : n + slot;
+}
+// 轉乘：同一座車站（同名或 300 公尺內）其他路線、系統
+function transfersAt(t, node) {
+  const own = t.line ? (t.line.label || t.line.name) : null, out = new Map();
+  for (const n of NODES) {
+    if (Math.abs(n.x - node.x) > 0.3 || Math.abs(n.y - node.y) > 0.3 || Math.hypot(n.x - node.x, n.y - node.y) > 0.3) continue;
+    if (n.sys === 'TRA' || n.sys === 'THSR' || n.sys === 'AFR') { if (n.sys !== t.sys && n.lines.size) out.set(SYSTEMS[n.sys].name, n.sys === 'THSR' ? '#F07F1F' : n.sys === 'AFR' ? '#B8322A' : '#9DB0C2'); continue; }
+    for (const nm of n.lines) {
+      if (nm === own) continue;
+      const L = LINES.find(L => (L.label || L.name) === nm);
+      out.set(nm.replace(/線$/, '') + '線', L ? L.color : '#9DB0C2');
+    }
+  }
+  return [...out].slice(0, 5);
+}
+/* ---------- 到站播報：跟拍的列車快進站時，畫面上方打出「下一站」字卡，響一聲提示音 ---------- */
+const Arrive = { key: '', el: null, timer: 0 };
+function arriveCheck(t, m, ni, pos) {
+  if (!t || !pos || pos.atStation || ni < 1 || S.followPaused) return;
+  const left = effTime(t, ni, 'arr') - m;
+  const key = t.idx + '|' + ni;
+  // 進站前約 50 秒；剛開始跟車時離站還很遠就不打，等快到的時候再打
+  if (left > 0.85 || left < 0.05 || Arrive.key === key) return;
+  Arrive.key = key;
+  const node = t.nodes[ni], last = ni === t.nodes.length - 1, plat = platformNo(t, ni), xs = transfersAt(t, node);
+  if (!Arrive.el) { Arrive.el = document.createElement('div'); Arrive.el.id = 'arrive'; Arrive.el.setAttribute('aria-live', 'polite'); document.body.append(Arrive.el); }
+  const el = Arrive.el;
+  el.style.setProperty('--tone', t.color || 'var(--accent)');
+  el.innerHTML = `<div class="k"><span>${last ? '終點站' : '下一站'}</span><span class="en">${last ? 'TERMINAL' : 'NEXT STATION'}</span></div>
+    <div class="nm">${esc(stName(node))}</div>
+    <div class="sub"><span>${esc(trainTitle(t))}</span>${plat ? `<span class="pl">第 ${plat} 月台</span>` : ''}${last ? '<span>感謝您的搭乘</span>' : ''}</div>
+    ${xs.length ? `<div class="xf"><span class="lab">轉乘</span>${xs.map(([n, c]) => `<span class="chip" style="--c:${c}">${esc(n)}</span>`).join('')}</div>` : ''}
+    <div class="bar"><i></i></div>`;
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  const bar = el.querySelector('.bar i'); bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; void bar.offsetWidth;
+  bar.style.transition = 'transform 8s linear'; bar.style.transform = 'scaleX(0)';
+  clearTimeout(Arrive.timer); Arrive.timer = setTimeout(() => el.classList.remove('on'), 8000);
+  Music.chime();
+}
+function arriveHide() { if (Arrive.el) Arrive.el.classList.remove('on'); clearTimeout(Arrive.timer); Arrive.key = ''; }
 let capKey = '', capTimer = 0;
 function renderCaption(force) {
   const t = S.follow;
-  if (!t) { cap.classList.add('fade'); clearTimeout(capTimer); capTimer = setTimeout(() => { if (!S.follow) cap.hidden = true; }, 600); capKey = ''; return; }
+  if (!t) { cap.classList.add('fade'); clearTimeout(capTimer); capTimer = setTimeout(() => { if (!S.follow) cap.hidden = true; }, 600); capKey = ''; if (Arrive.key) arriveHide(); return; }
   clearTimeout(capTimer);
   if (cap.hidden) { cap.hidden = false; requestAnimationFrame(() => cap.classList.remove('fade')); } else cap.classList.remove('fade');
   const m = tripMinute(t), pos = tripPos(t, curMin());
@@ -1367,12 +1423,15 @@ function renderCaption(force) {
     const mins = Math.max(0, Math.round(effTime(t, ni, at ? 'dep' : 'arr') - m));
     eta = at ? (mins ? `${mins} 分後開車` : '即將開車') : (mins ? `${mins} 分後到站` : '即將到站');
   }
+  if (Arrive.key && !Arrive.key.startsWith(t.idx + '|')) arriveHide();
+  arriveCheck(t, m, ni, pos);
+  const plat = ni >= 0 && next && next !== '已抵達終點' && next !== '尚未發車' ? platformNo(t, ni) : 0;
   const total = t.cum[t.cum.length - 1] || 1;
   const progress = pos ? Math.min(1, pos.km / total) : (next === '已抵達終點' ? 1 : 0);
   const dl = Math.round(t.liveDelay != null ? t.liveDelay : t.delay || 0);
   const delay = t.sys === 'TRA' ? (dl ? `<span class="late">晚 ${dl} 分</span>` : '<span class="ok">準點</span>') : '';
   const speed = pos && !pos.atStation ? Math.round((t.cum[pos.seg + 1] - t.cum[pos.seg]) / Math.max(0.1, effTime(t, pos.seg + 1, 'arr') - effTime(t, pos.seg, 'dep')) * 60) : 0;
-  const key = [t.idx, next, eta, Math.round(progress * 200), S.followPaused, speed, dl].join('|');
+  const key = [t.idx, next, eta, Math.round(progress * 200), S.followPaused, speed, dl, plat].join('|');
   if (key === capKey && !force) return;
   capKey = key;
   cap.classList.toggle('mini', !S.capOpen);
@@ -1382,7 +1441,7 @@ function renderCaption(force) {
     <div class="kicker"><span class="dot" style="background:${t.color};color:${t.color}"></span>${esc(SYSTEMS[t.sys].name)}${t.car ? ' · ' + esc(t.car) : ''}${delay ? ' · ' + delay : ''}</div>
     <h2>${esc(trainTitle(t))}</h2>
     <div class="route">${esc(t.origin)} → ${esc(t.dest)}</div>
-    <div class="next"><div><div class="lab">${pos && pos.atStation ? '此刻' : '下一站'}</div><b>${esc(next)}</b></div><span class="eta">${esc(eta)}</span></div>
+    <div class="next"><div><div class="lab">${pos && pos.atStation ? '此刻' : '下一站'}${plat ? `<span class="plat" title="依網站 3D 車站配置編號">第 ${plat} 月台</span>` : ''}</div><b>${esc(next)}</b></div><span class="eta">${esc(eta)}</span></div>
     <div class="bar"><i style="width:${(progress * 100).toFixed(1)}%"></i></div>
     <div class="meta"><span>已過 ${done} / ${stops} 站</span><span>${speed ? '約 ' + speed + ' km/h' : ''}</span></div>
     <div class="caprow"><button class="pillbtn small" id="leave2">離開</button></div>`;
@@ -1509,6 +1568,7 @@ function renderMusic() {
   const T = Music.tracks[Music.index];
   musicBtn.setAttribute('aria-pressed', String(Music.playing));
   $('#ambbtn').setAttribute('aria-pressed', String(Music.ambient));
+  $('#sfxbtn').setAttribute('aria-pressed', String(Music.sfx));
   if (musicPanel.hidden) return;
   $('#mtitle').textContent = T.title; $('#mmood').textContent = T.mood; $('#mdur').textContent = mmss(T.dur);
   const pb = $('#mplay'); pb.innerHTML = Music.playing ? PAUSE_SVG : PLAY_SVG; pb.setAttribute('aria-label', Music.playing ? '暫停' : '播放');
@@ -1523,6 +1583,7 @@ function renderMusicPos() {
 Music.onChange(renderMusic);
 Precip.onFlash = () => Music.thunder();
 $('#ambbtn').addEventListener('click', () => Music.setAmbient(!Music.ambient));
+$('#sfxbtn').addEventListener('click', () => { Music.setSfx(!Music.sfx); if (Music.sfx) Music.chime(); });
 document.addEventListener('pointerdown', () => Music.unlock(), { once: true, capture: true });
 setInterval(renderMusicPos, 500);
 musicBtn.addEventListener('click', () => {
@@ -1685,6 +1746,83 @@ startBtns.forEach(b => { b.disabled = true; });
 $('#startroam').addEventListener('click', () => closeIntro(() => setRoam(true)));
 $('#startpick').addEventListener('click', () => closeIntro(openPicker));
 
+/* ---------- 分享連結 ----------
+   ?train=TRA-152        跟拍這一班（台鐵、高鐵、林鐵用車次）
+   ?line=R&to=象山&at=緯度,經度   捷運沒有車次：同一路線、同方向、離這個位置最近的一班
+   ?at=緯度,經度,縮放,方位,俯仰  自由瀏覽的畫面
+   &v=視角 */
+const Share = {
+  q: new URLSearchParams(location.search),
+  get wanted() { return this.q.has('train') || this.q.has('line') || this.q.has('at'); },
+  url() {
+    const u = new URL(location.href); for (const k of ['train', 'line', 'to', 'at', 'v']) u.searchParams.delete(k);
+    const t = S.follow, f = (v, d) => (+v).toFixed(d);
+    if (t) {
+      const pos = tripPos(t, curMin()), ll = pos ? unproj(pos.x, pos.y) : null;
+      if (t.no && t.sys !== 'TRTC') u.searchParams.set('train', t.sys + '-' + t.no);
+      else if (t.line) { u.searchParams.set('line', t.line.id); u.searchParams.set('to', t.dest); }
+      if (ll && !u.searchParams.has('train')) u.searchParams.set('at', f(ll[1], 5) + ',' + f(ll[0], 5));
+      u.searchParams.set('v', S.view);
+    } else if (map) {
+      const c = map.getCenter();
+      u.searchParams.set('at', [f(c.lat, 5), f(c.lng, 5), f(map.getZoom(), 2), f(map.getBearing(), 0), f(map.getPitch(), 0)].join(','));
+    }
+    return u.toString();
+  },
+  title() { const t = S.follow; return t ? `鐵道脈動：${trainTitle(t)}（${t.origin} → ${t.dest}）` : '鐵道脈動：全台鐵道即時動態'; },
+  async share() {
+    const url = this.url();
+    try {
+      if (navigator.share && COARSE) { await navigator.share({ title: this.title(), url }); return; }
+      await navigator.clipboard.writeText(url); this.toast('已複製連結，貼給朋友就能直接開到' + (S.follow ? '這班車' : '這個畫面'));
+    } catch (e) { if (e && e.name === 'AbortError') return; prompt('複製這個連結：', url); }
+  },
+  toast(msg) {
+    let el = $('#sharetoast'); if (!el) { el = document.createElement('div'); el.id = 'sharetoast'; el.className = 'glass'; document.body.append(el); }
+    el.textContent = msg; el.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => el.classList.remove('on'), 2600);
+  },
+  label() {
+    const tr = this.q.get('train'), ln = this.q.get('line');
+    if (tr) { const [sys, no] = tr.split('-'); return `跟著${SYSTEMS[sys] ? SYSTEMS[sys].name : ''} ${no} 次`; }
+    if (ln) { const L = LINES.find(L => L.id === ln); return L ? `跟著${L.label || L.name}（往${this.q.get('to') || ''}）` : '前往分享的畫面'; }
+    return '前往分享的畫面';
+  },
+  find() {
+    const m = curMin(), at = (this.q.get('at') || '').split(',').map(Number);
+    const tr = this.q.get('train');
+    if (tr) { const i = tr.indexOf('-'), sys = tr.slice(0, i), no = tr.slice(i + 1); return TRIPS.find(t => t.sys === sys && t.no === no && tripPos(t, m)) || null; }
+    const ln = this.q.get('line'), to = this.q.get('to');
+    if (!ln) return null;
+    let best = null, bd = Infinity;
+    const [px, py] = at.length >= 2 && isFinite(at[0]) ? proj(at[0], at[1]) : [NaN, NaN];
+    for (const t of TRIPS) {
+      if (!t.line || t.line.id !== ln || (to && t.dest !== to)) continue;
+      const p = tripPos(t, m); if (!p) continue;
+      const d = isFinite(px) ? Math.hypot(p.x - px, p.y - py) : 0;
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  },
+  async open() {
+    const v = this.q.get('v'); if (v && VIEWS.some(x => x.id === v)) setView(v);
+    // 台鐵、高鐵的真實車次要等 TDX 時刻表載入（最多等 8 秒）；推估班表裡沒有同一個車次
+    let t = this.find();
+    for (let k = 0; !t && this.q.has('train') && !TDX.ok && k < 16; k++) { await new Promise(r => setTimeout(r, 500)); t = this.find(); }
+    if (t) { follow(t); return; }
+    const at = (this.q.get('at') || '').split(',').map(Number);
+    if (at.length >= 2 && isFinite(at[0]) && isFinite(at[1]) && map) map.flyTo({ center: [at[1], at[0]], zoom: isFinite(at[2]) ? at[2] : 15.5, bearing: isFinite(at[3]) ? at[3] : map.getBearing(), pitch: isFinite(at[4]) ? at[4] : 60, duration: 2500, essential: true });
+    if (this.q.has('train') || this.q.has('line')) this.toast('這班車現在不在路上（可能已經抵達終點），先帶你到附近看看');
+  },
+};
+$('#sharebtn').addEventListener('click', () => Share.share());
+if (Share.wanted) {
+  // 從分享連結開啟：開場畫面多一顆主要按鈕，按下去直接跟拍那班車（按鈕本身也讓瀏覽器允許播放音樂）
+  const b = document.createElement('button'); b.className = 'pillbtn primary'; b.id = 'startshare'; b.textContent = Share.label(); b.disabled = true;
+  const box = $('#intro .btns'); box.prepend(b); $('#startroam').classList.remove('primary');
+  startBtns.push(b);
+  b.addEventListener('click', () => closeIntro(() => Share.open()));
+}
+
 /* ---------- 鍵盤 ---------- */
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, textarea') || !$('#intro').hidden && !$('#intro').classList.contains('out')) return;
@@ -1715,6 +1853,7 @@ function frame(now) {
     if (S.roam && S.follow && !S.flying && !tripPos(S.follow, curMin())) roamNext();
   } else if (S.follow || (S.nearby && S.nearby.length)) pushFocusFrame();
   stepCamera(now, dt);
+  if (typeof Crossings !== 'undefined') Crossings.frame(now);
   Precip.step(dt, now);
   if (S.roam && !S.flying && (now > S.roamAt || roamFlightDone())) { S.roamAt = now + ROAM_SEC * 1000; roamNext(); }
   if (now - lastUi > 500) {
@@ -1775,7 +1914,7 @@ async function boot() {
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
     const r = await fetch('data/rail.json', { signal: ctl.signal });
     clearTimeout(tm);
-    if (r.ok) applyRailData(await r.json());
+    if (r.ok) { const rd = await r.json(); applyRailData(rd); try { Crossings.load(rd); } catch (e) { console.warn('平交道資料', e); } }
   } catch (e) { console.warn('軌道線形載入失敗，改用站間直線', e); }
   perfMark('軌道線形 rail.json');
   generateAll();
