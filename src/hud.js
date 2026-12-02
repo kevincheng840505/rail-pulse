@@ -358,7 +358,8 @@ function pushRoutes(force) {
   map.getSource('routes').setData({ type: 'FeatureCollection', features: routeFeatures() });
 }
 function stepDash(now) {
-  if (!S.mapReady || !HUD.routes || !map.getLayer('route-flow') || document.hidden) return;
+  // 近看（zoom 16.5 以上）流動線已經淡到看不見，不必每秒換好幾次樣式讓整張地圖重畫
+  if (!S.mapReady || !HUD.routes || !map.getLayer('route-flow') || document.hidden || map.getZoom() >= 16.5) return;
   const fps = COARSE || Quality.low ? 8 : 12;
   if (now - HUD.dashAt < 1000 / fps) return;
   HUD.dashAt = now;

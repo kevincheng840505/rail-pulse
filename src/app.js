@@ -60,6 +60,10 @@ function roadW(extra) {
 }
 const STYLE = {
   version: 8,
+  // 關掉 MapLibre 預設 0.3 秒的樣式漸變：任何一個圖層改顏色，地圖都會把光源、天空也重新排一次漸變；
+  // 流動虛線每秒換好幾次樣式，漸變永遠做不完，地圖因此停不下來、每秒重畫 60 次（手機發燙的主因）。
+  // 本站的日夜顏色本來就是每幾分鐘一小步慢慢換，不需要這個漸變。
+  transition: { duration: 0, delay: 0 },
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: {
     omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
@@ -309,7 +313,38 @@ const Quality = {
   // 手機省電限每秒 30 格；電腦螢幕大、靠滑鼠操作，30 格看起來一頓一頓，所以電腦省電只限 60 格（擋掉 120／144Hz 螢幕多畫的格數）
   get fps() { return this.low ? (COARSE ? 30 : 60) : 0; },
   // 手機螢幕是 3 倍像素，像素比 1 會讓文字和模型邊緣糊成一片；省電模式在手機上也至少用 1.5
-  get pixelRatio() { return Math.min(window.devicePixelRatio || 1, this.low ? (COARSE ? 1.5 : 1) : 2); },
+  get pixelRatio() { return Math.max(1, Math.min(window.devicePixelRatio || 1, this.low ? (COARSE ? 1.5 : 1) : 2) * this.scale); },
+  // 自動降解析度：顯示卡跟不上（實際每秒畫不到目標格數）時把像素比往下調一階，跑得動了再慢慢調回來
+  scale: 1,
+};
+/* 自動畫質：畫面一直在動（跟車、巡航，每一格都要重畫）時，量相鄰兩格的間隔。間隔長期超過目標的 1.4 倍
+   （實際每秒格數不到目標的七成），代表顯示卡已經滿載（手機會一直發燙、畫面一頓一頓），就降一階像素比；
+   連續一分鐘都跑滿目標，再升回一階。列車停站、畫面靜止時本來就不重畫，不算。像素比最低 1，不會糊掉 */
+const AutoQ = {
+  sum: 0, n: 0, t0: 0, last: 0, prev: false, good: 0, upAt: -1e9, lock: false,
+  STEPS: [1, 0.85, 0.7],
+  // 每個限幀後的格子呼叫一次；busy：這一格有重畫
+  tick(now, busy) {
+    const dt = now - this.last, prev = this.prev; this.last = now; this.prev = busy;
+    const want = 1000 / (Quality.fps || 60);
+    if (!busy || document.hidden) return;
+    if (!this.t0) { this.t0 = now; this.sum = 0; this.n = 0; return; }
+    if (prev && dt < 1000) { this.sum += dt; this.n++; } // 前一格也有重畫才算（中間停過、切到背景的不算）
+    // 至少 4 秒、20 格才判斷；很慢的裝置（每秒不到 5 格）就繼續累積到夠為止
+    if (now - this.t0 < 4000 || this.n < 20) return;
+    const avg = this.sum / this.n;
+    this.t0 = now; this.sum = 0; this.n = 0;
+    const i = this.STEPS.indexOf(Quality.scale);
+    // 調回去不到半分鐘又跟不上：這台裝置就停在低一階，不再來回切換（解析度忽高忽低反而看得出來）
+    if (avg > want / 0.7 && i < this.STEPS.length - 1) { this.good = 0; if (now - this.upAt < 30e3) this.lock = true; this.set(this.STEPS[i + 1]); }
+    else if (avg < want * 1.1 && i > 0 && !this.lock) { if (++this.good >= 15) { this.good = 0; this.upAt = now; this.set(this.STEPS[i - 1]); } }
+    else this.good = 0;
+  },
+  set(v) {
+    const before = Quality.pixelRatio; Quality.scale = v;
+    if (Quality.pixelRatio !== before) try { map.setPixelRatio(Quality.pixelRatio); } catch {}
+    if (PERF) perfMark('自動畫質：像素比 ' + Quality.pixelRatio.toFixed(2));
+  },
 };
 const maxCarTrains = () => (COARSE ? 8 : 18) / (Quality.low ? 2 : 1); // 同時畫成車廂的列車上限（跟拍的列車另計）
 const liveTrains = () => Quality.low ? 3 : COARSE ? 5 : 8; // 其中每一格都更新的列數
@@ -418,6 +453,19 @@ function initMap() {
     antialias: true, // 多重取樣抗鋸齒：3D 模型的邊緣（軌道、月台、車廂）移動時不會一直閃爍、看起來像在抖
     pixelRatio: Quality.pixelRatio, // 手機 3 倍像素太耗效能
   });
+  /* 地圖自己的重繪也要限幀：主迴圈雖然只在限幀的格子送資料，但背景執行緒送回的列車圖磚、圖磚載入等
+     會在被跳過的格子再觸發一次重畫，手機「每秒 30 格」實際上畫了 60 格。這裡太早的重畫一律延到下一個可以畫的格子。
+     使用者拖曳、縮放、鏡頭飛行（isMoving）時放寬到每秒 60 格，手感不變 */
+  {
+    const draw = map._render;
+    let at = -1e9;
+    map._render = function (ts) {
+      const now = ts || performance.now(), fps = Quality.fps && (this.isMoving() ? Math.max(Quality.fps, 60) : Quality.fps);
+      if (ts && fps && now - at < 1000 / fps - 4) { this.triggerRepaint(); return this; } // ts 為 0 是 map.redraw()（主迴圈已限幀）
+      at = now;
+      return draw.call(this, ts);
+    };
+  }
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap 貢獻者 · OpenFreeMap · 地形 Mapzen／AWS · 天氣 Open-Meteo' }), 'bottom-right');
   // 用 style.load 而非 load：外部圖磚失敗時 load 不會觸發，仍要畫出鐵道與列車
   map.once('style.load', () => {
@@ -1676,7 +1724,9 @@ function frame(now) {
   }
   // 跟車時當格同步重繪：鏡頭、車身平移和背景執行緒剛送回的列車圖磚一起畫，
   // 不讓地圖自己排的重繪拿到「新車身＋舊平移」而前後跳一下
-  if (S.mapReady && S.follow && !S.followPaused && !S.flying && (S.camMoved || S.focusMoved)) map.redraw();
+  const draw = S.mapReady && S.follow && !S.followPaused && !S.flying && (S.camMoved || S.focusMoved);
+  if (draw) map.redraw();
+  AutoQ.tick(now, draw || typeof Cruise !== 'undefined' && Cruise.phase === 'run');
 }
 
 /* ---------- ?perf：載入計時面板 ----------

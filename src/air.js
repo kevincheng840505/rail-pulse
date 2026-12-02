@@ -528,9 +528,16 @@ const PlaneGL = {
       PlaneGL.last = matrix;
       // 機場建築（航廈、塔台、棚廠）：不管飛機開不開都畫，第一次畫時才建網格
       if (PlaneGL.gl && map.getZoom() >= 10.5) {
-        if (!PlaneGL.sites) PlaneGL.sites = airportMeshes().map(s => ({ mesh: GL3D.upload(gl, s.data), m: GL3D.model(s.ll, 0, s.brg) }));
-        const p = GL3D.begin(gl);
-        for (const s of PlaneGL.sites) GL3D.draw(gl, p, s.mesh, matrix, s.m);
+        if (!PlaneGL.sites) PlaneGL.sites = airportMeshes().map(s => ({ mesh: GL3D.upload(gl, s.data), m: GL3D.model(s.ll, 0, s.brg), ll: s.ll }));
+        // 只畫畫面範圍附近的機場（以前全台 11 座機場的航廈每一格都送進顯示卡，約 23 萬個頂點）
+        const b = map.getBounds(), pad = 0.06; // 約 6 公里：航廈本身最長 2～3 公里
+        let p = null;
+        for (const s of PlaneGL.sites) {
+          const [lon, lat] = s.ll;
+          if (lon < b.getWest() - pad || lon > b.getEast() + pad || lat < b.getSouth() - pad || lat > b.getNorth() + pad) continue;
+          if (!p) p = GL3D.begin(gl);
+          GL3D.draw(gl, p, s.mesh, matrix, s.m);
+        }
       }
       // 飛機關掉時不畫
       const list = AIR.on ? PlaneGL.draw : [];
