@@ -4131,10 +4131,10 @@ const AutoQ = {
     if (!busy || document.hidden) return;
     if (!this.t0) { this.t0 = now; this.sum = 0; this.n = 0; return; }
     if (prev && dt < 1000) { this.sum += dt; this.n++; } // 前一格也有重畫才算（中間停過、切到背景的不算）
-    if (now - this.t0 < 4000) return;
-    const enough = this.n >= 40, avg = enough ? this.sum / this.n : 0;
+    // 至少 4 秒、20 格才判斷；很慢的裝置（每秒不到 5 格）就繼續累積到夠為止
+    if (now - this.t0 < 4000 || this.n < 20) return;
+    const avg = this.sum / this.n;
     this.t0 = now; this.sum = 0; this.n = 0;
-    if (!enough) return;
     const i = this.STEPS.indexOf(Quality.scale);
     // 調回去不到半分鐘又跟不上：這台裝置就停在低一階，不再來回切換（解析度忽高忽低反而看得出來）
     if (avg > want / 0.7 && i < this.STEPS.length - 1) { this.good = 0; if (now - this.upAt < 30e3) this.lock = true; this.set(this.STEPS[i + 1]); }
