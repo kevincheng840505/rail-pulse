@@ -1,0 +1,27 @@
+name: 暫時：探測 TDX
+on:
+  push:
+    branches: [claude/project-thread-vny8e3]
+    paths: [tools/probe_tdx.py, .github/workflows/probe-tdx.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+          TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
+        run: |
+          python3 tools/probe_tdx.py \
+            v2/Rail/Metro/Station/NTDLRT v2/Rail/Metro/Station/NTALRT v2/Rail/Metro/Station/NTMC \
+            v2/Rail/Metro/StationOfLine/NTDLRT v2/Rail/Metro/StationOfLine/NTALRT v2/Rail/Metro/StationOfLine/NTMC \
+            v2/Rail/Metro/S2STravelTime/NTDLRT v2/Rail/Metro/S2STravelTime/NTALRT v2/Rail/Metro/S2STravelTime/NTMC \
+            v2/Rail/Metro/Frequency/NTDLRT v2/Rail/Metro/Frequency/NTALRT v2/Rail/Metro/Frequency/NTMC \
+            v2/Rail/Metro/FirstLastTimetable/NTDLRT v2/Rail/Metro/FirstLastTimetable/NTALRT v2/Rail/Metro/FirstLastTimetable/NTMC \
+            v2/Rail/Metro/Shape/NTDLRT v2/Rail/Metro/Shape/NTALRT \
+            v2/Rail/Metro/LiveBoard/TRTC v2/Rail/Metro/LiveBoard/KRTC v2/Rail/Metro/LiveBoard/TYMC v2/Rail/Metro/LiveBoard/NTDLRT \
+            v2/Rail/Metro/StationTimeTable/TRTC?\$top=2 v2/Rail/Metro/StationTimeTable/NTDLRT?\$top=2 \
+            v3/Rail/AFR/Station v3/Rail/AFR/Line v3/Rail/AFR/StationOfLine v3/Rail/AFR/GeneralTrainTimetable v3/Rail/AFR/DailyTrainTimetable/Today v3/Rail/AFR/Shape \
+            v2/Rail/AFR/Station v3/Rail/AFR/TrainLiveBoard \
+            "v3/Rail/TRA/StationLiveBoard?\$top=3" "v3/Rail/TRA/TrainLiveBoard?\$top=2" "v2/Rail/TRA/LiveBoard?\$top=2" \
+            "v2/Rail/THSR/AvailableSeatStatusList/0990" "v2/Rail/THSR/Station?\$top=1"
