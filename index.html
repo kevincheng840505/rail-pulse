@@ -341,6 +341,7 @@ body.hud #nextdep { display:flex; }
   body.hud .maplibregl-ctrl-bottom-right { bottom:auto; }
   #hudB { height:32px; } #hudtk .ev { font-size:12px; }
   #hudbtn { display:none; } /* 手機工具列放不下，改從 ⚙ 設定開關 */
+  #sharebtn { display:none; } /* 手機改用字卡上的「分享」 */
 }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
 </style>
@@ -1083,8 +1084,8 @@ const LINES = [
   { sys:'KRTC', id:'KO', name:'高雄捷運橘線', color:'#FAA73F', st:'哈瑪星 鹽埕埔 前金 美麗島 信義國小 文化中心 五塊厝 苓雅運動園區 衛武營 鳳山西站 鳳山 大東 鳳山國中 大寮', hw:[8,10], spd:34 },
   { sys:'KLRT', id:'KC', name:'環狀輕軌', color:'#7CBD52', st:'籬仔內 凱旋瑞田 前鎮之星 凱旋中華 夢時代 經貿園區 軟體園區 高雄展覽館 旅運中心 光榮碼頭 真愛碼頭 駁二大義 駁二蓬萊 哈瑪星 壽山公園 文武聖殿 鼓山區公所 鼓山 馬卡道 台鐵美術館 內惟藝術中心 美術館 聯合醫院 龍華國小 愛河之心 新上國小 大順民族 灣仔內 高雄高工 樹德家商 科工館 聖功醫院 凱旋公園 衛生局 五權國小 凱旋武昌 凱旋二聖 輕軌機廠 籬仔內', hw:[10,12], spd:18, loop:true },
   // 新北捷運（輕軌）
-  { sys:'NTM', id:'V', name:'淡海輕軌綠山線', color:'#8CC63F', st:'紅樹林 竿蓁林 淡金鄧公 淡江大學 淡金北新 新市一路 淡水行政中心 濱海義山 濱海沙崙 淡海新市鎮 崁頂', hw:[15,15], spd:20 },
-  { sys:'NTM', id:'VB', name:'淡海輕軌藍海線', color:'#3FA9D9', st:'紅樹林 竿蓁林 淡金鄧公 淡江大學 淡金北新 新市一路 淡水行政中心 濱海義山 濱海沙崙 台北海洋大學 沙崙 淡水漁人碼頭', hw:[20,30], spd:20 },
+  { sys:'NTM', id:'V', name:'淡海輕軌綠山線', color:'#8CC63F', st:'紅樹林 竿蓁林 淡金鄧公 淡江大學 淡金北新 新市一路 淡水行政中心 濱海義山 濱海沙崙 淡海新市鎮 崁頂', hw:[15,15], spd:20, label:'淡海輕軌' },
+  { sys:'NTM', id:'VB', name:'淡海輕軌藍海線', color:'#3FA9D9', st:'紅樹林 竿蓁林 淡金鄧公 淡江大學 淡金北新 新市一路 淡水行政中心 濱海義山 濱海沙崙 台北海洋大學 沙崙 淡水漁人碼頭', hw:[20,30], spd:20, label:'淡海輕軌' },
   { sys:'NTM', id:'K', name:'安坑輕軌', color:'#C8A464', st:'雙城 玫瑰中國城 台北小城 耕莘安康院區 景文科大 安康 陽光運動公園 新和國小 十四張', hw:[10,15], spd:22 },
   // 阿里山林業鐵路（班表見 engine.js 的 genAFR）
   { sys:'AFR', id:'AF', name:'阿里山林業鐵路', color:'#B8322A', st:'嘉義 北門 鹿麻產 竹崎 木屐寮 樟腦寮 獨立山 梨園寮 交力坪 水社寮 奮起湖 多林 十字路 屏遮那 二萬平 阿里山' },
@@ -1381,6 +1382,8 @@ function genTHSR() {
 }
 
 /* ---------- 捷運 / 輕軌 ---------- */
+// 環狀線起訖同一站：終點改寫成「順行／逆行」（依路線資料的車站順序）
+const loopDest = (L, nodes) => L.loop && nodes.length > 2 && nodes[0] === nodes[nodes.length - 1] ? (nodes[1] === L.nodes[1] ? '環狀順行' : '環狀逆行') : nodes[nodes.length - 1].name;
 function genMRT() {
   const out = [];
   for (const L of LINES) {
@@ -1394,7 +1397,7 @@ function genMRT() {
         const peak = (h >= 7 && h < 9.5) || (h >= 17 && h < 19.5);
         const times = buildTimes(nodes, () => true, t, L.spd, 0.35, 0.15, 1.03);
         out.push({ sys:L.sys, no:'', line:L, type:L.label || L.name, color:L.color, car:'', nodes, times,
-          origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false, seq:j++ });
+          origin:nodes[0].name, dest:loopDest(L, nodes), delay:0, live:false, seq:j++ });
         t += peak ? hwPeak : hwOff;
       }
     }
@@ -1433,7 +1436,7 @@ function genAFR() {
       // 本線約 20 km/h（之字形路線、螺旋爬山），支線短、慢慢開
       const main = L.id === 'AF', times = buildTimes(nodes, n => AFR_STOPS.has(n.name), t0, main ? 23 : 12, main ? 3 : 1, main ? 1 : 0.5, 1.05);
       if (s.dur) { const k = s.dur / (times[times.length - 1].arr - t0); for (const x of times) { x.arr = t0 + (x.arr - t0) * k; x.dep = t0 + (x.dep - t0) * k; } }
-      registerTrip({ sys:'AFR', no:s.no + (j ? '-' + (j + 1) : ''), line:L, type:s.type, color:L.color, car:'林鐵 SPC 柴聯車', nodes, times,
+      registerTrip({ sys:'AFR', no:s.no + (j ? '-' + (j + 1) : ''), line:L, type:s.type, color:L.color, car:'林鐵客車', nodes, times,
         origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false });
     });
   }
@@ -1833,7 +1836,7 @@ const TDX = {
               times.push({ arr: c, dep: c + dw, stop: true }); c += dw;
             }
             trips.push({ sys: L.sys, no: '', line: L, type: L.label || L.name, color: L.color, car: '', nodes, times,
-              origin: nodes[0].name, dest: nodes[nodes.length - 1].name, delay: 0, live: true, tdxMetro: true, seq: j });
+              origin: nodes[0].name, dest: loopDest(L, nodes), delay: 0, live: true, tdxMetro: true, seq: j });
             const h = t / 60, peak = (h >= 7 && h < 9.5) || (h >= 17 && h < 19.5);
             const hw = hwAt(t);
             if (hw) t += hw;
@@ -3213,7 +3216,10 @@ const Blend = {
 /* ---------- 列車 ---------- */
 const CAR_FIXED = { win: '#141C26', frame: '#23272C', under: '#24282E', bogie: '#1A1D21', wheel: '#3B4046', spring: '#55595F', metal: '#7A8288', grille: '#33393F',
   gang: '#2A2E33', ins: '#C46A3A', panto: '#4A5058', rubber: '#202326', chrome: '#C2C7CC' };
+// 有 Blender 模型的車型（models/tr-*.bin）；其他（例如阿里山林鐵）直接用程式產生的模型，不去下載不存在的檔案
+const BLEND_CARS = new Set(['CHUKUANG', 'E1000', 'EMU3000', 'EMU900', 'KRTC', 'LRT', 'TEMU1000', 'TEMU2000', 'THSR', 'TMRT', 'TRTC', 'TRTC_BR', 'TRTC_Y', 'TYMC', 'TYMC_X']);
 function blendCar(L, key, o) {
+  if (!BLEND_CARS.has(key)) return null;
   const det = !!o.detail, grp = 'tr-' + key + (det ? '-hi' : '-lo');
   const tail = o.back === 'nose' && o.front !== 'nose', cab = o.front === 'nose' || tail;
   const name = key + (cab ? '-cab' : '-mid') + (!cab && o.panto && det ? '-p' : '') + (det ? '-hi' : '-lo');
@@ -3327,7 +3333,7 @@ const NOSE_SHAPE = {
   LRT:      { tipH: 0.72, hp: 1.0,  tipW: 0.6,  wp: 2.4 },
 };
 // 每節車廂單側的車門數
-const DOORS = { THSR: 1, TEMU2000: 1, TEMU1000: 1, EMU3000: 2, E1000: 2, CHUKUANG: 2, EMU900: 3, TRTC: 4, TRTC_BR: 2, TRTC_Y: 3, TYMC: 3, TYMC_X: 2, TMRT: 4, KRTC: 4, LRT: 1, LRT_NT: 2, AFR: 2 };
+const DOORS = { THSR: 1, TEMU2000: 1, TEMU1000: 1, EMU3000: 2, E1000: 2, CHUKUANG: 2, EMU900: 3, TRTC: 4, TRTC_BR: 2, TRTC_Y: 3, TYMC: 3, TYMC_X: 2, TMRT: 4, KRTC: 4, LRT: 1, AFR: 2 };
 /* 尺寸依各車型公開規格（維基百科）：700T 中間車 25 m、寬 3.38 m、高 3.65 m、車鼻約 8 m；
    普悠瑪 20.7 m／太魯閣 20.5 m、寬 2.9 m；EMU3000、EMU900 20.3 m、寬 2.9 m；
    北捷高運量 C371／C381 23.5 m、寬 3.18 m、高 3.585 m、單側 4 門，不鏽鋼車身配藍色飾條；
@@ -3348,10 +3354,8 @@ const LIVERY = {
   TMRT:     { n:2,  len:22,   w:2.9,  h:3.6,  gap:0.5, nose:2.5, body:'#E4E8EB', roof:'#B4BAC0', name:'台中捷運' },
   KRTC:     { n:3,  len:23.5, w:3.2,  h:3.6,  gap:0.5, nose:1.5, body:'#C9CED3', roof:'#A9AFB5', steel:true, name:'高雄捷運' },
   LRT:      { n:5,  len:6.8,  w:2.65, h:3.4,  gap:0,   nose:1.5, body:'#F1F3F1', roof:'#7CBD52', name:'輕軌' },
-  // 淡海、安坑輕軌：台灣車輛製 5 節低地板車，全長約 34 m、寬 2.65 m
-  LRT_NT:   { n:5,  len:6.8,  w:2.65, h:3.5,  gap:0,   nose:1.6, body:'#F3F4F2', stripe:'#8CC63F', roof:'#C9CED3', name:'輕軌' },
   // 阿里山林鐵 SPC 柴聯車／阿里山號：762 mm 窄軌，車廂短而窄，紅色車身配米白腰帶
-  AFR:      { n:6,  len:13.4, w:2.25, h:3.05, gap:0.6, nose:1.2, body:'#B8322A', stripe:'#EFE4CC', stripe2:'#EFE4CC', roof:'#5C5F63', cab:'#B8322A', name:'林鐵' },
+  AFR:      { n:6,  len:13.4, w:2.25, h:3.05, gap:0.6, nose:1.2, body:'#B8322A', stripe:'#EFE4CC', stripe2:'#EFE4CC', roof:'#8E9297', cab:'#B8322A', name:'林鐵' },
 };
 function liveryOf(trip) {
   if (trip.sys === 'THSR') return LIVERY.THSR;
@@ -3366,7 +3370,7 @@ function liveryOf(trip) {
   const id = trip.line && trip.line.id;
   if (trip.sys === 'TRTC') return id === 'BR' ? LIVERY.TRTC_BR : id === 'Y' ? LIVERY.TRTC_Y : LIVERY.TRTC;
   if (trip.sys === 'KLRT') return LIVERY.LRT;
-  if (trip.sys === 'NTM') { const k = 'LRT_NT:' + id; return LIVERY[k] || (LIVERY[k] = { ...LIVERY.LRT_NT, stripe: trip.color || LIVERY.LRT_NT.stripe }); }
+  if (trip.sys === 'NTM') return LIVERY.LRT; // 淡海、安坑輕軌也是 5 節低地板車（約 34 m），腰帶用路線色
   if (trip.sys === 'AFR') return LIVERY.AFR;
   if (trip.sys === 'TYMC' && /直達/.test((trip.type || '') + (trip.name || ''))) return LIVERY.TYMC_X;
   return LIVERY[trip.sys] || LIVERY.TRTC;
@@ -3518,7 +3522,7 @@ const walker = (out, pts, d, base, id) => { const p = alongPath(pts, d); personF
 /* ---------- 多層車站：捷運交會、台鐵高鐵共構的車站，每條線的月台放在不同樓層 ---------- */
 const LEVEL_H = 8;      // 一層樓高（公尺）
 const RAMP = 0.034;     // 每公尺高差需要的坡道長度（公里），約 3% 的坡度
-const LINE_GROUP = { OL: 'O' }; // 同一條線的支線（中和新蘆線的蘆洲支線）放在同一層
+const LINE_GROUP = { OL: 'O', GB: 'G', RB: 'R', VB: 'V' }; // 同一條線的支線（中和新蘆線的蘆洲支線）放在同一層
 // 林鐵在嘉義和台鐵同一層（地面），不要被當成另一層墊高
 const levelKey = trip => trip.sys === 'AFR' ? 'TRA' : trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : 'L:' + (trip.line ? LINE_GROUP[trip.line.id] || trip.line.id : trip.type);
 let LEVELS = null;
@@ -5428,7 +5432,7 @@ function transfersAt(t, node) {
     for (const nm of n.lines) {
       if (nm === own) continue;
       const L = LINES.find(L => (L.label || L.name) === nm);
-      out.set(nm.replace(/線$/, '') + '線', L ? L.color : '#9DB0C2');
+      out.set(nm, L ? L.color : '#9DB0C2');
     }
   }
   return [...out].slice(0, 5);
@@ -5497,11 +5501,12 @@ function renderCaption(force) {
     <div class="next"><div><div class="lab">${pos && pos.atStation ? '此刻' : '下一站'}${plat ? `<span class="plat" title="依網站 3D 車站配置編號">第 ${plat} 月台</span>` : ''}</div><b>${esc(next)}</b></div><span class="eta">${esc(eta)}</span></div>
     <div class="bar"><i style="width:${(progress * 100).toFixed(1)}%"></i></div>
     <div class="meta"><span>已過 ${done} / ${stops} 站</span><span>${speed ? '約 ' + speed + ' km/h' : ''}</span></div>
-    <div class="caprow"><button class="pillbtn small" id="leave2">離開</button></div>`;
+    <div class="caprow"><button class="pillbtn small" id="leave2">離開</button><button class="pillbtn small" id="capshare" title="複製直接開到這班車的連結">分享這班車</button></div>`;
 }
 // 字卡預設是一條細長的列，點一下展開完整資訊，再點一下收起
 cap.addEventListener('click', e => {
   const lv = e.target.closest && e.target.closest('#leave, #leave2'); if (lv) { setRoam(false); unfollow(); return; }
+  if (e.target.closest && e.target.closest('#capshare')) { Share.share(); return; }
   S.capOpen = !S.capOpen; store.set('capOpen', S.capOpen); renderCaption(true);
 });
 cap.addEventListener('keydown', e => {

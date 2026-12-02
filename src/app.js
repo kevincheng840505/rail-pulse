@@ -1375,7 +1375,7 @@ function transfersAt(t, node) {
     for (const nm of n.lines) {
       if (nm === own) continue;
       const L = LINES.find(L => (L.label || L.name) === nm);
-      out.set(nm.replace(/線$/, '') + '線', L ? L.color : '#9DB0C2');
+      out.set(nm, L ? L.color : '#9DB0C2');
     }
   }
   return [...out].slice(0, 5);
@@ -1444,11 +1444,12 @@ function renderCaption(force) {
     <div class="next"><div><div class="lab">${pos && pos.atStation ? '此刻' : '下一站'}${plat ? `<span class="plat" title="依網站 3D 車站配置編號">第 ${plat} 月台</span>` : ''}</div><b>${esc(next)}</b></div><span class="eta">${esc(eta)}</span></div>
     <div class="bar"><i style="width:${(progress * 100).toFixed(1)}%"></i></div>
     <div class="meta"><span>已過 ${done} / ${stops} 站</span><span>${speed ? '約 ' + speed + ' km/h' : ''}</span></div>
-    <div class="caprow"><button class="pillbtn small" id="leave2">離開</button></div>`;
+    <div class="caprow"><button class="pillbtn small" id="leave2">離開</button><button class="pillbtn small" id="capshare" title="複製直接開到這班車的連結">分享這班車</button></div>`;
 }
 // 字卡預設是一條細長的列，點一下展開完整資訊，再點一下收起
 cap.addEventListener('click', e => {
   const lv = e.target.closest && e.target.closest('#leave, #leave2'); if (lv) { setRoam(false); unfollow(); return; }
+  if (e.target.closest && e.target.closest('#capshare')) { Share.share(); return; }
   S.capOpen = !S.capOpen; store.set('capOpen', S.capOpen); renderCaption(true);
 });
 cap.addEventListener('keydown', e => {

@@ -260,6 +260,8 @@ function genTHSR() {
 }
 
 /* ---------- 捷運 / 輕軌 ---------- */
+// 環狀線起訖同一站：終點改寫成「順行／逆行」（依路線資料的車站順序）
+const loopDest = (L, nodes) => L.loop && nodes.length > 2 && nodes[0] === nodes[nodes.length - 1] ? (nodes[1] === L.nodes[1] ? '環狀順行' : '環狀逆行') : nodes[nodes.length - 1].name;
 function genMRT() {
   const out = [];
   for (const L of LINES) {
@@ -273,7 +275,7 @@ function genMRT() {
         const peak = (h >= 7 && h < 9.5) || (h >= 17 && h < 19.5);
         const times = buildTimes(nodes, () => true, t, L.spd, 0.35, 0.15, 1.03);
         out.push({ sys:L.sys, no:'', line:L, type:L.label || L.name, color:L.color, car:'', nodes, times,
-          origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false, seq:j++ });
+          origin:nodes[0].name, dest:loopDest(L, nodes), delay:0, live:false, seq:j++ });
         t += peak ? hwPeak : hwOff;
       }
     }
@@ -312,7 +314,7 @@ function genAFR() {
       // 本線約 20 km/h（之字形路線、螺旋爬山），支線短、慢慢開
       const main = L.id === 'AF', times = buildTimes(nodes, n => AFR_STOPS.has(n.name), t0, main ? 23 : 12, main ? 3 : 1, main ? 1 : 0.5, 1.05);
       if (s.dur) { const k = s.dur / (times[times.length - 1].arr - t0); for (const x of times) { x.arr = t0 + (x.arr - t0) * k; x.dep = t0 + (x.dep - t0) * k; } }
-      registerTrip({ sys:'AFR', no:s.no + (j ? '-' + (j + 1) : ''), line:L, type:s.type, color:L.color, car:'林鐵 SPC 柴聯車', nodes, times,
+      registerTrip({ sys:'AFR', no:s.no + (j ? '-' + (j + 1) : ''), line:L, type:s.type, color:L.color, car:'林鐵客車', nodes, times,
         origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false });
     });
   }
@@ -712,7 +714,7 @@ const TDX = {
               times.push({ arr: c, dep: c + dw, stop: true }); c += dw;
             }
             trips.push({ sys: L.sys, no: '', line: L, type: L.label || L.name, color: L.color, car: '', nodes, times,
-              origin: nodes[0].name, dest: nodes[nodes.length - 1].name, delay: 0, live: true, tdxMetro: true, seq: j });
+              origin: nodes[0].name, dest: loopDest(L, nodes), delay: 0, live: true, tdxMetro: true, seq: j });
             const h = t / 60, peak = (h >= 7 && h < 9.5) || (h >= 17 && h < 19.5);
             const hw = hwAt(t);
             if (hw) t += hw;
