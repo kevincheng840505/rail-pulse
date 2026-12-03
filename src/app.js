@@ -1581,7 +1581,7 @@ function renderRadio() {
   const L = Radio.list, el = $('#rlist');
   if (!L) {
     el.innerHTML = '<div class="empty">正在載入電台清單…</div>';
-    Radio.load().catch(() => { el.innerHTML = '<div class="empty">電台目錄暫時連不上。<button id="rretry">再試一次</button></div>'; });
+    Radio.load().then(() => renderMusic(), () => { el.innerHTML = '<div class="empty">電台目錄暫時連不上。<button id="rretry">再試一次</button></div>'; });
     return;
   }
   const q = rq.trim().toLowerCase(), shown = q ? L.filter(x => (x.name + ' ' + x.tags).toLowerCase().includes(q)) : L;
