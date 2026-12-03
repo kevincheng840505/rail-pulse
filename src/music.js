@@ -42,19 +42,42 @@ const Music = (() => {
     ],
   };
   /* ---------- 曲目 ----------
-     style：lofi（慵懶 swing 鼓、黑膠底噪、溫暖的電鋼琴）、cafe（爵士刷鼓與走路貝斯）、bossa（巴薩諾瓦撥弦） */
+     爵士（cafe：刷鼓、走路貝斯、鋼琴伴奏）兩首保留原樣，其餘六首 2026-12 全部重寫：
+     chill（Lofi：擬真鋼琴或電鋼琴、軟鼓）、night（沒有鼓：鋪底和弦＋鋼琴琶音）、
+     guitar（尼龍吉他指彈）、bossa（尼龍吉他巴薩節奏）。新曲的旋律都是手寫的八小節樂句（mel），
+     每一小節對應和弦進行的同一格：[16 分音符位置, MIDI 音高, 長度]。 */
   const TRACKS = [
-    { title: '月台晚風', mood: 'Lofi', style: 'lofi', bpm: 72, keys: 'rhodes', lead: 'piano', prog: ['Fmaj7', 'Em7', 'Dm9', 'Cmaj9'], scale: [0, 2, 4, 7, 9] },
+    { title: '月台晚風', mood: 'Lofi 鋼琴', style: 'chill', kit: 'lofi', bpm: 74, keys: 'felt', lead: 'felt',
+      prog: ['Bbmaj7', 'Am7', 'Gm7', 'Csus', 'Bbmaj7', 'Am7', 'Dm7', 'Csus'],
+      mel: [[[2, 72, 2], [4, 74, 2], [6, 77, 4], [12, 74, 2], [14, 72, 2]], [[0, 72, 8], [12, 69, 4]], [[2, 70, 2], [4, 72, 2], [6, 74, 6], [12, 77, 4]], [[0, 79, 6], [8, 77, 4], [12, 74, 4]],
+            [[2, 72, 2], [4, 74, 2], [6, 77, 4], [12, 81, 4]], [[0, 79, 6], [8, 76, 4], [12, 72, 4]], [[0, 74, 4], [4, 77, 4], [8, 76, 2], [10, 74, 2], [12, 72, 4]], [[0, 77, 12]]] },
     { title: '窗邊的拿鐵', mood: '咖啡廳爵士', style: 'cafe', bpm: 100, keys: 'piano', lead: 'piano', prog: ['Cm9', 'F13', 'Bbmaj7', 'Ebmaj7', 'Am7', 'D7', 'Gm7', 'G7'], scale: [10, 0, 2, 5, 7] },
-    { title: '雨天區間車', mood: 'Lofi', style: 'lofi', bpm: 68, keys: 'rhodes', lead: 'rhodes', prog: ['Am9', 'Dm9', 'G13', 'Cmaj9'], scale: [9, 0, 2, 4, 7] },
-    { title: '午後慢車', mood: '巴薩諾瓦', style: 'bossa', bpm: 108, keys: 'pluck', lead: 'piano', prog: ['Dmaj7', 'Bm7', 'Em9', 'A13'], scale: [2, 4, 6, 9, 11] },
-    { title: '夜班列車', mood: 'Lofi', style: 'lofi', bpm: 64, keys: 'rhodes', lead: 'piano', prog: ['Ebmaj7', 'Cm9', 'Abmaj7', 'Bbsus'], scale: [3, 5, 7, 10, 0] },
+    { title: '雨天區間車', mood: 'Lofi 電鋼琴', style: 'chill', kit: 'rim', bpm: 70, keys: 'ep', lead: 'ep',
+      prog: ['Ebmaj7', 'Dm7', 'Cm7', 'Fsus', 'Ebmaj7', 'Dm7', 'Gm7', 'Fsus'],
+      mel: [[[4, 70, 2], [6, 74, 6], [14, 72, 2]], [[0, 72, 4], [4, 69, 4], [8, 65, 8]], [[4, 67, 2], [6, 70, 2], [8, 74, 4], [12, 72, 4]], [[0, 70, 12]],
+            [[4, 70, 2], [6, 74, 2], [8, 79, 6], [14, 77, 2]], [[0, 77, 6], [8, 74, 4], [12, 72, 4]], [[0, 70, 4], [4, 74, 4], [8, 72, 4], [12, 70, 4]], [[0, 72, 8], [8, 70, 8]]] },
+    { title: '午後慢車', mood: '木吉他', style: 'guitar', kit: 'shaker', bpm: 80, keys: 'nylon', lead: 'felt',
+      prog: ['Gmaj7', 'Em7', 'Cmaj7', 'Dsus', 'Gmaj7', 'Bm7', 'Cmaj7', 'Dsus'],
+      mel: [[[0, 74, 4], [4, 78, 4], [8, 79, 6], [14, 78, 2]], [[0, 76, 8], [8, 74, 4], [12, 71, 4]], [[2, 72, 2], [4, 74, 2], [6, 76, 6], [12, 79, 4]], [[0, 81, 6], [8, 79, 4], [12, 76, 4]],
+            [[0, 74, 4], [4, 78, 4], [8, 83, 6], [14, 81, 2]], [[0, 78, 8], [8, 74, 4], [12, 76, 4]], [[0, 76, 4], [4, 79, 4], [8, 76, 4], [12, 74, 4]], [[0, 74, 8], [8, 72, 4], [12, 74, 4]]] },
+    { title: '夜班列車', mood: '夜晚氛圍', style: 'night', kit: 'none', bpm: 60, keys: 'felt', lead: 'felt',
+      prog: ['Cmaj7', 'Em7', 'Am7', 'Fmaj7', 'Dm7', 'Em7', 'Fmaj7', 'Gsus'],
+      mel: [[[0, 79, 8], [8, 76, 8]], [[0, 74, 8], [8, 71, 8]], [[0, 72, 12], [12, 76, 4]], [[0, 77, 8], [8, 76, 8]],
+            [[0, 77, 8], [8, 74, 8]], [[0, 79, 8], [8, 76, 8]], [[0, 81, 8], [8, 79, 4], [12, 77, 4]], [[0, 79, 16]]] },
     { title: '海線晴天', mood: '輕快咖啡廳', style: 'cafe', bpm: 112, keys: 'piano', lead: 'piano', prog: ['Cmaj7', 'Am7', 'Dm9', 'G13', 'Em7', 'A7', 'Dm7', 'G7'], scale: [0, 2, 4, 7, 9] },
-    { title: '山線隧道', mood: 'Lofi', style: 'lofi', bpm: 76, keys: 'rhodes', lead: 'rhodes', prog: ['Gm9', 'Cm11', 'Fsus', 'Bbmaj7', 'Ebmaj7', 'Am7', 'D7', 'Gm9'], scale: [7, 10, 0, 2, 5] },
-    { title: '鳳梨酥與冰咖啡', mood: '巴薩諾瓦', style: 'bossa', bpm: 116, keys: 'pluck', lead: 'piano', prog: ['Fmaj7', 'Gm7', 'Am7', 'Gm7', 'Bbmaj7', 'C9', 'Fmaj7', 'C9'], scale: [5, 7, 9, 0, 2] },
+    { title: '山線隧道', mood: 'Lofi 吉他', style: 'chill', kit: 'lofi', bpm: 76, keys: 'ep', lead: 'nylon',
+      prog: ['Am7', 'Fmaj7', 'Cmaj7', 'Em7', 'Am7', 'Fmaj7', 'Dm7', 'E7'],
+      mel: [[[0, 76, 6], [8, 72, 4], [12, 74, 4]], [[0, 72, 6], [8, 69, 8]], [[4, 67, 2], [6, 72, 2], [8, 76, 6], [14, 74, 2]], [[0, 71, 8], [8, 74, 8]],
+            [[0, 76, 4], [4, 79, 4], [8, 76, 4], [12, 72, 4]], [[0, 77, 6], [8, 76, 4], [12, 72, 4]], [[0, 74, 6], [8, 77, 4], [12, 74, 4]], [[0, 71, 8], [8, 68, 8]]] },
+    { title: '鳳梨酥與冰咖啡', mood: '巴薩諾瓦', style: 'bossa', kit: 'bossa', bpm: 108, keys: 'nylon', lead: 'ep',
+      prog: ['Fmaj7', 'Gm7', 'Am7', 'Gm7', 'Fmaj7', 'Dm7', 'Gm7', 'C9'],
+      mel: [[[0, 81, 6], [6, 79, 2], [8, 77, 8]], [[4, 74, 2], [6, 77, 2], [8, 79, 4], [12, 77, 4]], [[0, 76, 8], [8, 72, 8]], [[4, 74, 2], [6, 77, 2], [8, 74, 8]],
+            [[0, 81, 4], [4, 84, 4], [8, 81, 8]], [[0, 77, 6], [8, 74, 4], [12, 72, 4]], [[0, 70, 4], [4, 74, 4], [8, 77, 8]], [[0, 76, 8], [8, 74, 4], [12, 72, 4]]] },
   ].map((t, i) => {
-    const bar = 240 / t.bpm, bars = Math.max(32, Math.round(170 / bar / 8) * 8 + 4);
-    return { ...t, id: i, bar, bars, dur: bars * bar, chords: t.prog.map(c => chord(c, 64)), motif: makeMotif(i, t) };
+    const bar = 240 / t.bpm;
+    // 新曲：前奏 4 小節＋整數個八小節段落＋尾奏 4 小節，約 2.5～3 分鐘；爵士維持原本的算法
+    const bars = t.mel ? 8 + Math.max(4, Math.round((165 / bar - 8) / 8)) * 8 : Math.max(32, Math.round(170 / bar / 8) * 8 + 4);
+    return { ...t, id: i, bar, bars, dur: bars * bar, chords: t.prog.map(c => chord(c, t.mel ? 62 : 64)), motif: t.mel ? null : makeMotif(i, t) };
   });
 
   /* 旋律動機：手寫的兩小節樂句（16 分音符格 s、五聲音階級數 d、長度 len），每首挑一個，整首都從它變化出來。
@@ -129,7 +152,105 @@ const Music = (() => {
     g.connect(lp); lp.connect(bus);
     osc('triangle', f, t, stopAt, g); const sg = ctx.createGain(); sg.gain.value = 0.35; sg.connect(g); osc('sawtooth', f, t, stopAt, sg, 4);
   }
-  const KEYS = { rhodes, piano, pluck };
+
+  /* ---------- 新曲用的「算出來的取樣」樂器 ----------
+     以前每個音都是幾個振盪器即時疊出來，聲音偏電子、偏刺。新樂器在第一次用到某個音時，
+     用物理模型把整個音一次算成一段音訊（之後直接播放這段，比即時振盪器省電）：
+     felt：氈布弱音鋼琴（每個泛音各自衰減、高泛音掉得快、略帶非諧和與雙弦拍頻）
+     ep：溫暖的電鋼琴（低調變量的 FM，起音只有一點點鐘聲）
+     nylon：尼龍弦吉他（Karplus–Strong 撥弦模型，小數延遲修正音準） */
+  const SAMPLES = new Map();
+  function sampleOf(kind, m) {
+    const sr = ctx.sampleRate, key = kind + m + '@' + sr;
+    let b = SAMPLES.get(key); if (b) return b;
+    const f = hz(m);
+    let len, data;
+    if (kind === 'felt') {
+      const tau = Math.max(1.1, Math.min(4.2, 4.2 - (m - 48) * 0.075)); len = Math.min(4.2, tau * 1.25 + 0.6);
+      const N = Math.floor(sr * len); data = new Float32Array(N);
+      const B = 0.00008 * Math.pow(2, (m - 60) / 24), K = Math.max(1, Math.min(18, Math.floor(9000 / f)));
+      for (let k = 1; k <= K; k++) {
+        const fk = f * k * Math.sqrt(1 + B * k * k), a = Math.pow(k, -1.25) * Math.exp(-(k - 1) * 0.1) * (k === 1 ? 1 : 0.85);
+        const t1 = tau / (1 + 0.45 * (k - 1)), t2 = 0.18 / (1 + 0.2 * (k - 1));
+        for (const det of [-0.0004, 0.0004]) {
+          const w = 2 * Math.PI * fk * (1 + det) / sr, c = 2 * Math.cos(w);
+          let y1 = Math.sin(det > 0 ? 0.7 : 0), y0 = Math.sin((det > 0 ? 0.7 : 0) - w);
+          const r1 = Math.exp(-1 / (t1 * sr)), r2 = Math.exp(-1 / (t2 * sr));
+          let e1 = 0.65 * a, e2 = 0.35 * a;
+          for (let n = 0; n < N; n++) { const y = c * y1 - y0; y0 = y1; y1 = y; data[n] += y * (e1 + e2); e1 *= r1; e2 *= r2; }
+        }
+      }
+      // 琴槌碰弦的軟聲：很短、很悶的噪音
+      let lp = 0; const hl = Math.floor(sr * 0.02);
+      for (let n = 0; n < hl; n++) { lp += ((Math.random() * 2 - 1) - lp) * 0.12; data[n] += lp * 0.25 * (1 - n / hl); }
+      const atk = Math.floor(sr * 0.004); for (let n = 0; n < atk; n++) data[n] *= n / atk;
+    } else if (kind === 'ep') {
+      const tau = Math.max(1.0, Math.min(3.6, 3.6 - (m - 48) * 0.06)); len = Math.min(4, tau * 1.2 + 0.5);
+      const N = Math.floor(sr * len); data = new Float32Array(N);
+      const w = 2 * Math.PI * f / sr, wt = 2 * Math.PI * f * 7.03 / sr;
+      for (let n = 0; n < N; n++) {
+        const t = n / sr, I = 0.55 + 1.6 * Math.exp(-t / 0.3), env = Math.exp(-t / tau) * Math.min(1, t / 0.003);
+        data[n] = (Math.sin(w * n + I * Math.sin(w * n)) * 0.5 + Math.sin(2 * w * n) * 0.1 * Math.exp(-t / 0.8) + Math.sin(3 * w * n) * 0.04 * Math.exp(-t / 0.4) + Math.sin(wt * n) * 0.08 * Math.exp(-t / 0.04)) * env;
+      }
+    } else { // nylon
+      len = Math.min(3.5, 1.8 + (72 - m) * 0.04); const N = Math.floor(sr * len); data = new Float32Array(N);
+      const D = sr / f - 0.5, L = Math.ceil(D) + 2, rho = Math.pow(0.001, 1 / (f * Math.max(1.2, 3.2 - (m - 50) * 0.05)));
+      // 起始的撥弦：低通過的噪音（指肉撥弦比指甲軟），撥在靠近琴橋 1/5 處的梳狀濾波
+      let lp = 0; const init = new Float32Array(L), P = Math.max(1, Math.round(D / 5));
+      for (let i = 0; i < L; i++) { lp += ((Math.random() * 2 - 1) - lp) * 0.6; init[i] = lp; }
+      for (let i = L - 1; i >= P; i--) init[i] -= init[i - P] * 0.6;
+      const rd = x => { const i = Math.floor(x), fr = x - i; return i < 0 ? 0 : (data[i] || 0) * (1 - fr) + (data[i + 1] || 0) * fr; };
+      for (let n = 0; n < N; n++) {
+        if (n < L) { data[n] = init[n]; continue; }
+        data[n] = rho * 0.5 * (rd(n - D) + rd(n - D - 1));
+      }
+      // 琴身：簡單的一階低通讓聲音圓一點
+      let z = 0; for (let n = 0; n < N; n++) { z += (data[n] - z) * 0.75; data[n] = z; }
+      const atk = Math.floor(sr * 0.002); for (let n = 0; n < atk; n++) data[n] *= n / atk;
+    }
+    // 結尾淡出、音量正規化（每個音的峰值一致，力度交給播放時的音量）
+    const N = data.length, fo = Math.floor(sr * 0.3); let pk = 0;
+    for (let n = 0; n < N; n++) { if (n > N - fo) data[n] *= (N - n) / fo; pk = Math.max(pk, Math.abs(data[n])); }
+    const g = 0.5 / (pk || 1); for (let n = 0; n < N; n++) data[n] *= g;
+    b = ctx.createBuffer(1, N, sr); b.copyToChannel ? b.copyToChannel(data, 0) : b.getChannelData(0).set(data);
+    SAMPLES.set(key, b); return b;
+  }
+  function sampled(kind, gainK, bright) {
+    return (bus, m, t, len, vel) => {
+      if (t < cut) return;
+      const buf = sampleOf(kind, m), src = ctx.createBufferSource(); src.buffer = buf;
+      const g = ctx.createGain(), end = t + len, rel = kind === 'nylon' ? 0.35 : 0.22;
+      g.gain.setValueAtTime(gainK * vel, t); g.gain.setTargetAtTime(0.0001, Math.max(end, t + 0.05), rel / 3);
+      // 力度越小越暗（真的樂器輕彈時泛音少）
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.4; lp.frequency.value = Math.min(12000, bright * (0.45 + vel * 0.9));
+      src.connect(lp); lp.connect(g); g.connect(bus);
+      src.start(t); src.stop(Math.min(t + buf.duration, end + rel * 2.5));
+    };
+  }
+  const felt = sampled('felt', 0.5, 8000), ep = sampled('ep', 0.4, 8000), nylon = sampled('nylon', 0.55, 7000);
+  // 柔和的鋪底和弦：兩個微微走音的鋸齒波過很低的低通，慢慢淡入淡出
+  function pad(bus, m, t, len, vel) {
+    if (t < cut) return;
+    const f = hz(m), end = t + len, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 700 + f * 0.6; lp.Q.value = 0.3;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.035 * vel, t + Math.min(1.2, len * 0.4));
+    g.gain.setTargetAtTime(0.0001, end - 0.2, 0.5);
+    lp.connect(g); g.connect(bus);
+    for (const d of [-8, 8]) osc('sawtooth', f, t, end + 2.5, lp, d);
+  }
+  // 預先把這首曲子會用到的音一點一點算好，避免第一次彈到時卡一下
+  let warmTimer = 0;
+  function warm(T) {
+    clearTimeout(warmTimer);
+    if (!T.mel || (window.OfflineAudioContext && ctx instanceof OfflineAudioContext)) return;
+    const todo = [];
+    const add = (kind, m) => { if (kind in { felt: 1, ep: 1, nylon: 1 } && !SAMPLES.has(kind + m + '@' + ctx.sampleRate)) todo.push([kind, m]); };
+    T.chords.forEach(C => C.tones.forEach(m => { add(T.keys, m); add(T.keys, m + 12); add(T.keys, m - 12); }));
+    T.mel.flat().forEach(([, m]) => add(T.lead, m));
+    const step = () => { for (let i = 0; i < 2 && todo.length; i++) { const [k, m] = todo.shift(); sampleOf(k, m); } if (todo.length) warmTimer = setTimeout(step, 30); };
+    warmTimer = setTimeout(step, 30);
+  }
+  const KEYS = { rhodes, piano, pluck, felt, ep, nylon };
   // 貝斯：lofi 是圓潤的長音，咖啡廳／巴薩是撥起來會衰減的低音提琴
   function bass(bus, m, t, len, vel, upright) {
     if (t < cut) return;
@@ -178,6 +299,105 @@ const Music = (() => {
     noiseHit(S.drums, t, 'bandpass', 1900, 7, 0.14 * vel, 0.04);
     const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 820; g.gain.setValueAtTime(0.05 * vel, t); g.gain.setTargetAtTime(0.0001, t, 0.012);
     o.connect(g); g.connect(S.drums); o.start(t); o.stop(t + 0.08);
+  }
+
+  // 新曲用的軟鼓：小鼓悶一點、短一點；沙鈴代替刺耳的腳踏鈸
+  function softSnare(S, t, vel) {
+    if (t < cut) return;
+    noiseHit(S.drums, t, 'bandpass', 1700, 0.7, 0.08 * vel, 0.14, 0.002);
+    noiseHit(S.drums, t, 'lowpass', 5000, 0.4, 0.03 * vel, 0.08);
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(160, t + 0.06);
+    g.gain.setValueAtTime(0.1 * vel, t); g.gain.setTargetAtTime(0.0001, t + 0.004, 0.035); o.connect(g); g.connect(S.drums); o.start(t); o.stop(t + 0.25);
+  }
+  const shaker = (S, t, vel) => noiseHit(S.drums, t, 'bandpass', 6500, 0.9, 0.05 * vel, 0.06, 0.008);
+  const softHat = (S, t, vel) => noiseHit(S.drums, t, 'bandpass', 7000, 1.0, 0.1 * vel, 0.045, 0.002);
+
+  /* ---------- 新曲的一小節 ----------
+     段落：前奏 4 小節（只有和弦）→ 八小節一段，依序 A（主旋律）、A'（主旋律＋低八度和聲）、B（不唱旋律，和弦換一種彈法）…
+     最後一段之後是 4 小節尾奏，最後一個和弦留長音 */
+  function scheduleBarNew(S, k) {
+    const T = S.track, t0 = S.startAt + k * T.bar, st = T.bar / 16;
+    const R = rngOf(T.id * 7919 + k * 104729 + 17);
+    const n = T.chords.length, C = T.chords[k % n], next = T.chords[(k + 1) % n];
+    const intro = k < 4, outro = k >= T.bars - 4, last = k === T.bars - 1;
+    const sec = intro || outro ? -1 : Math.floor((k - 4) / 8), lastSec = Math.floor((T.bars - 9) / 8);
+    const part = sec < 0 ? 'x' : sec === lastSec ? 'A2' : ['A', 'A2', 'B'][sec % 3];
+    const fade = outro ? Math.max(0.25, 1 - (k - (T.bars - 4)) / 5) : intro ? 0.75 + k * 0.06 : 1;
+    const sw = T.style === 'bossa' ? 0.03 : T.style === 'guitar' ? 0.1 : T.style === 'night' ? 0 : 0.16;
+    const at = s => t0 + s * st + (s % 2 ? sw * st : 0) + (R() - 0.5) * 0.01;
+    const play = KEYS[T.keys], hum = () => 0.9 + R() * 0.2;
+    const tones = C.tones, ring = last ? T.bar * 2.5 : 0;
+
+    // 和弦／伴奏
+    if (T.style === 'chill') {
+      const roll = 0.018 + R() * 0.012;
+      tones.forEach((m, i) => play(S.keys, m, at(0) + i * roll, T.bar * 0.92 + ring, 0.42 * fade * hum()));
+      if (!last && part !== 'x' && R() < (part === 'B' ? 0.75 : 0.4)) tones.slice(-2).forEach((m, i) => play(S.keys, m, at(10) + i * 0.02, st * 5, 0.26 * fade));
+      if (part === 'B' && R() < 0.6) play(S.keys, tones[tones.length - 1] + 12, at(R() < 0.5 ? 6 : 14), st * 2, 0.2 * fade);
+    } else if (T.style === 'night') {
+      tones.forEach(m => pad(S.keys, m, t0, T.bar + 0.3 + ring, 0.9 * fade));
+      const arp = [...tones, tones[0] + 12, tones[1] + 12], ord = part === 'B' ? [0, 2, 1, 3, 2, 4, 3, 5] : [0, 1, 2, 3, 4, 3, 2, 1];
+      if (!last) ord.forEach((j, i) => KEYS.felt(S.keys, arp[Math.min(j, arp.length - 1)], at(i * 2), st * 5, (i % 4 ? 0.2 : 0.28) * fade * hum()));
+      else tones.forEach((m, i) => KEYS.felt(S.keys, m, at(0) + i * 0.04, ring, 0.3));
+    } else if (T.style === 'guitar') {
+      // 指彈：大拇指彈根音與五度，其他手指輪流撥和弦音（吉他音域放低一個八度）
+      const gt = tones.map(m => m - 12 >= 52 ? m - 12 : m), root = C.bass + 12 < 52 ? C.bass + 12 : C.bass, fifth = root + 7;
+      const pat = part === 'B' ? [[0, root], [3, gt[2]], [6, fifth], [8, gt[1]], [10, gt[3] ?? gt[2]], [12, root], [14, gt[2]]]
+        : [[0, root], [2, gt[1]], [4, fifth], [6, gt[2]], [8, root], [10, gt[3] ?? gt[1]], [12, fifth], [14, gt[1]]];
+      if (!last) pat.forEach(([s, m], i) => play(S.keys, m, at(s), st * 6, ((i === 0 ? 0.6 : 0.42) - (s % 4 ? 0.06 : 0)) * fade * hum()));
+      else [root, ...gt].forEach((m, i) => play(S.keys, m, at(0) + i * 0.05, ring, 0.45));
+    } else { // bossa
+      const gt = tones.slice(0, 3).map(m => m - 12 >= 52 ? m - 12 : m);
+      const hits = part === 'B' ? [0, 3, 6, 8, 11, 14] : [0, 3, 6, 10, 12];
+      if (!last) hits.forEach((s, j) => gt.forEach((m, i) => play(S.keys, m, at(s) + i * 0.012, st * 2.2, (j % 2 ? 0.34 : 0.42) * fade)));
+      else gt.forEach((m, i) => play(S.keys, m, at(0) + i * 0.05, ring, 0.45));
+    }
+
+    // 低音
+    if (k >= 2) {
+      const lb = (m, s, l, v) => bass(S.low, m, at(s), st * l, v * fade, T.style === 'bossa');
+      if (last) lb(C.bass, 0, 24, 0.75);
+      else if (T.style === 'bossa') { const f5 = C.bass + 7 - (C.bass + 7 > 55 ? 12 : 0); [[0, C.bass, 5], [6, f5, 2], [8, f5, 5], [14, C.bass, 2]].forEach(([s, m, l]) => lb(m, s, l, 0.7)); }
+      else if (T.style === 'guitar') { if (part !== 'x') { lb(C.bass, 0, 7, 0.55); lb(C.bass + 7 - (C.bass + 7 > 55 ? 12 : 0), 8, 6, 0.45); } }
+      else if (T.style === 'night') { lb(C.bass, 0, 15, 0.5); }
+      else {
+        lb(C.bass, 0, 9, 0.55);
+        if (R() < 0.5) lb(C.bass + 12, 10, 2, 0.4);
+        if (R() < 0.45) lb(next.bass + (next.bass > C.bass ? -2 : 2), 14, 2, 0.45);
+      }
+    }
+
+    // 鼓
+    if (!intro && !outro && T.kit !== 'none') {
+      const fill = (k - 4) % 8 === 7, v = part === 'B' ? 0.85 : 1;
+      if (T.kit === 'lofi' || T.kit === 'rim') {
+        (R() < 0.6 ? [0, 10] : [0, 7, 10]).forEach((s, i) => kick(S, at(s), (i ? 0.5 : 0.75) * v));
+        [4, 12].forEach(s => T.kit === 'rim' ? rim(S, at(s), 0.32 * v) : softSnare(S, at(s), 0.7 * v));
+        for (let s = 0; s < 16; s += 2) softHat(S, at(s), (s % 4 ? 0.5 : 0.85) * hum() * v);
+        if (fill) softSnare(S, at(15), 0.35);
+      } else if (T.kit === 'shaker') {
+        kick(S, at(0), 0.5 * v); if (R() < 0.5) kick(S, at(10), 0.35 * v);
+        for (let s = 0; s < 16; s += 2) shaker(S, at(s), (s % 4 ? 0.6 : 1) * hum() * v);
+        if (part === 'B') rim(S, at(12), 0.22);
+      } else { // bossa
+        for (let s = 0; s < 16; s++) shaker(S, at(s), (s % 2 ? 0.45 : 0.75) * v);
+        [0, 6, 8, 14].forEach(s => kick(S, at(s), (s % 8 ? 0.3 : 0.42) * v));
+        [3, 6, 10, 12].forEach(s => rim(S, at(s), 0.22 * v));
+      }
+    }
+
+    // 旋律（A 與 A' 段，A' 再加一條低一點的和聲）
+    if (part === 'A' || part === 'A2') {
+      const lead = KEYS[T.lead], ln = T.mel[k % T.mel.length], lv = T.lead === 'nylon' ? 0.72 : 0.62;
+      ln.forEach(([s, m, l], i) => {
+        lead(S.lead, m, at(s), l * st * 0.96, lv * (s % 8 === 0 ? 1 : 0.85) * fade * hum());
+        if (part === 'A2' && s % 4 === 0 && l >= 4) {
+          // 和聲：找低於主旋律的最近和弦音
+          const h = [...C.pcs].map(pc => { let x = m - 3 - ((m - 3 - pc) % 12 + 12) % 12; return x; }).filter(x => m - x >= 3).sort((a, b) => b - a)[0];
+          if (h != null) lead(S.lead, h, at(s) + 0.01, l * st * 0.9, lv * 0.45 * fade);
+        }
+      });
+    }
   }
 
   /* ---------- 一小節 ----------
@@ -310,32 +530,33 @@ const Music = (() => {
     // 訊號流：樂器 → (keys/lead 經過 sidechain duck) → 錄音帶走音 → 音色濾波 → 淡入淡出 → master；另送一份到殘響
     const bus = ctx.createGain(); bus.gain.setValueAtTime(0, now); bus.gain.linearRampToValueAtTime(1, now + (at > 0 ? 0.3 : 0.05));
     bus.connect(master);
-    const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = lofi ? 9500 : 14000; tone.Q.value = 0.5;
-    const low = ctx.createBiquadFilter(); low.type = 'highshelf'; low.frequency.value = 6000; low.gain.value = lofi ? -2.5 : -1;
+    const fresh = !!T.mel; // 新曲：整體稍微收掉刺耳的高頻、錄音帶走音很輕、殘響多一點
+    const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = lofi ? 9500 : fresh ? 11000 : 14000; tone.Q.value = 0.5;
+    const low = ctx.createBiquadFilter(); low.type = 'highshelf'; low.frequency.value = 6000; low.gain.value = lofi ? -2.5 : fresh ? -2 : -1;
     tone.connect(low); low.connect(bus);
     const tape = ctx.createDelay(0.1); tape.delayTime.value = 0.02; tape.connect(tone);
     const stops = [];
     // 錄音帶走音（wow 慢、flutter 快）：用延遲時間的微小擺動讓音高輕輕飄
-    [[0.45, lofi ? 0.0014 : 0.0005], [5.5, lofi ? 0.00012 : 0.00005]].forEach(([f, d]) => {
+    [[0.45, lofi ? 0.0014 : fresh ? 0.0004 : 0.0005], [5.5, lofi ? 0.00012 : 0.00005]].forEach(([f, d]) => {
       const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = f; g.gain.value = d; l.connect(g); g.connect(tape.delayTime); l.start(now); stops.push(l);
     });
     const duck = ctx.createGain(); duck.connect(tape);
     // 以前低音太重（八成的能量在 150Hz 以下），手機喇叭放不出來，剩下的中頻又太小聲，聽起來又悶又糊。
     // 貝斯改走自己的音軌、音量降低並切掉超低頻；和弦與旋律拉高
-    const keys = ctx.createGain(); keys.gain.value = T.keys === 'rhodes' ? 1.7 : 1.5; keys.connect(duck);
+    const keys = ctx.createGain(); keys.gain.value = T.keys === 'rhodes' ? 1.7 : fresh ? 1.4 : 1.5; keys.connect(duck);
     const lead = ctx.createGain(); lead.gain.value = 1.5; lead.connect(duck);
     const lowBus = ctx.createGain(); lowBus.gain.value = 0.42;
     const lowHp = ctx.createBiquadFilter(); lowHp.type = 'highpass'; lowHp.frequency.value = 40; lowHp.Q.value = 0.6;
     lowBus.connect(lowHp); lowHp.connect(duck);
     // 電鋼琴的左右顫音（auto-pan）
-    if (T.keys === 'rhodes') {
+    if (T.keys === 'rhodes' || T.keys === 'ep') {
       const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      if (pan) { keys.disconnect(); keys.connect(pan); pan.connect(duck); const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = 3.2; g.gain.value = 0.3; l.connect(g); g.connect(pan.pan); l.start(now); stops.push(l); }
+      if (pan) { keys.disconnect(); keys.connect(pan); pan.connect(duck); const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = 3.2; g.gain.value = T.keys === 'ep' ? 0.18 : 0.3; l.connect(g); g.connect(pan.pan); l.start(now); stops.push(l); }
     }
-    const drums = ctx.createGain(); drums.gain.value = lofi ? 0.5 : 0.45;
-    const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = lofi ? 10000 : 14000;
+    const drums = ctx.createGain(); drums.gain.value = lofi ? 0.5 : fresh ? 0.4 : 0.45;
+    const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = lofi ? 10000 : fresh ? 12000 : 14000;
     drums.connect(dlp); dlp.connect(tape);
-    const send = ctx.createGain(); send.gain.value = lofi ? 0.5 : 0.35; duck.connect(send); send.connect(verb);
+    const send = ctx.createGain(); send.gain.value = lofi ? 0.5 : fresh ? 0.45 : 0.35; duck.connect(send); send.connect(verb);
     // 黑膠底噪：零星的爆音加上很輕的嘶聲，lofi 曲子才有
     if (lofi) {
       if (!crackle) {
@@ -350,13 +571,13 @@ const Music = (() => {
       src.connect(hp); hp.connect(lpf); lpf.connect(cg); cg.connect(bus); src.start(now); stops.push(src);
     }
     sess = { track: T, bus, send, duck, keys, lead, low: lowBus, drums, stops, startAt: now + 0.12 - Math.min(at, T.dur - 0.5), next: k };
-    cut = now + 0.1;
+    cut = now + 0.1; warm(T);
     clearInterval(timer); timer = setInterval(tick, 100); tick();
   }
   function tick() {
     if (!sess) return;
     const S = sess, T = S.track, now = ctx.currentTime;
-    while (S.next < T.bars && S.startAt + S.next * T.bar < now + 0.7) scheduleBar(S, S.next++);
+    while (S.next < T.bars && S.startAt + S.next * T.bar < now + 0.7) (T.mel ? scheduleBarNew : scheduleBar)(S, S.next++);
     if (now > S.startAt + T.dur + 1.5) { idx = (idx + 1) % TRACKS.length; store('track', idx); startSession(0); emit(); }
   }
   function store(k, v) { try { localStorage.setItem('rp.music.' + k, JSON.stringify(v)); } catch {} }
@@ -442,7 +663,7 @@ const Music = (() => {
       const SR = 44100; ctx = new OfflineAudioContext(2, Math.ceil(SR * sec), SR); sess = null; crackle = null;
       buildGraph(); idx = i;
       startSession(from); clearInterval(timer);
-      const S = sess; while (S.next < S.track.bars && S.startAt + S.next * S.track.bar < sec + 1) scheduleBar(S, S.next++);
+      const S = sess; while (S.next < S.track.bars && S.startAt + S.next * S.track.bar < sec + 1) (S.track.mel ? scheduleBarNew : scheduleBar)(S, S.next++);
       return await ctx.startRendering();
     } finally { clearInterval(timer); ({ ctx, master, verb, noise, sess, idx, cut, timer, crackle } = saved); }
   }
