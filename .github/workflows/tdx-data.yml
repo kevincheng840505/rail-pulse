@@ -3,11 +3,9 @@ name: 更新 TDX 即時資料
 # 用 repo 的 Secrets（TDX_CLIENT_ID、TDX_CLIENT_SECRET）抓台鐵誤點、時刻表、捷運、航班與營運快訊，
 # 存到 tdx-data 分支（只留最新一份，不累積歷史）。網站從 raw.githubusercontent.com 讀這些檔案，
 # 訪客不用自己的金鑰，金鑰也不會出現在網站上。
+# 定時更新改由 tdx-relay.yml 負責（GitHub 的 schedule 很不準，兩個一起跑只會重複花 TDX 額度）；這裡留給手動執行與改程式時測試。
 on:
   workflow_dispatch:
-  schedule:
-    # 每 10 分鐘。避開整點與 0、5 分（GitHub 這些時刻排程最擠，常常延遲或整批跳過）
-    - cron: "3,13,23,33,43,53 * * * *"
   push:
     branches: [main]
     paths:
