@@ -49,7 +49,7 @@ def download():
         for attempt in range(2):
             try:
                 print("下載", url, "第", attempt + 1, "次", flush=True)
-                req = urllib.request.Request(url, data=body, headers={"User-Agent": "rail-pulse/1.0 (github.com/kevincheng840505/rail-pulse)"})
+                req = urllib.request.Request(url, data=body, headers={"User-Agent": "waiting-room/1.0 (github.com/kevincheng840505/waiting-room)"})
                 with urllib.request.urlopen(req, timeout=900) as r:
                     return json.load(r)
             except Exception as e:  # noqa: BLE001 - 換下一個伺服器

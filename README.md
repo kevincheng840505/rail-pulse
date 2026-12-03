@@ -1,4 +1,6 @@
-# 鐵道脈動 rail-pulse
+# 候車室 waiting-room
+
+網址：<https://kevincheng840505.github.io/waiting-room/>（2026-12 由「鐵道脈動 rail-pulse」改名）
 
 全台鐵道即時動態地圖：台鐵、高鐵、台北捷運、桃園機場捷運、台中捷運、高雄捷運與環狀輕軌的列車在地圖上依時刻移動。介面參考 [軌島 railisland.tw](https://railisland.tw/)。
 
@@ -43,7 +45,7 @@ GitHub Pages 是公開的靜態網站，放在前端的金鑰任何人都看得�
 
 1. 在 repo 的 Settings → Secrets and variables → Actions 加入 `TDX_CLIENT_ID`、`TDX_CLIENT_SECRET`。
 2. `.github/workflows/tdx-data.yml` 每 10 分鐘執行 `tools/fetch_tdx.py`，把網站要用的資料存成 JSON，推到 `tdx-data` 分支（每次覆蓋，只留最新一份）。即時誤點、航班、營運快訊每次都抓；當日時刻表每小時、捷運資料每天抓一次。
-3. 網站從 `https://raw.githubusercontent.com/kevincheng840505/rail-pulse/tdx-data/` 讀這些檔案（`src/engine.js` 的 `TDX_DATA`）。
+3. 網站從 `https://raw.githubusercontent.com/kevincheng840505/waiting-room/tdx-data/` 讀這些檔案（`src/engine.js` 的 `TDX_DATA`）。
 
 代價是即時誤點約 10～15 分鐘更新一次（GitHub 排程常會晚幾分鐘），而不是每分鐘。
 
@@ -93,4 +95,4 @@ python3 tools/blender/build.py      # 全部重做；也可以只做部分，例
 
 ## 部署（GitHub Pages）
 
-Settings → Pages → Build and deployment → Source 選 **Deploy from a branch**，Branch 選 `main`、資料夾 `/ (root)`，存檔後約一分鐘可在 `https://kevincheng840505.github.io/rail-pulse/` 看到。
+Settings → Pages → Build and deployment → Source 選 **Deploy from a branch**，Branch 選 `main`、資料夾 `/ (root)`，存檔後約一分鐘可在 `https://kevincheng840505.github.io/waiting-room/` 看到。

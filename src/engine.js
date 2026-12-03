@@ -457,7 +457,12 @@ async function tdxFetch(url, ms, what, opt) {
 /* 內建 TDX：金鑰放在 GitHub 的 Secrets，由 GitHub Actions（.github/workflows/tdx-data.yml）每 10 分鐘
    抓一次資料存到 tdx-data 分支；網站直接讀那些靜態檔，訪客不用金鑰，也不經過任何其他伺服器。
    網址加 ?tdxdata=… 可以改讀別的位置 */
-const TDX_DATA = (new URLSearchParams(location.search).get('tdxdata')) || 'https://raw.githubusercontent.com/kevincheng840505/rail-pulse/tdx-data/';
+const TDX_DATA = (new URLSearchParams(location.search).get('tdxdata')) || tdxDataBase();
+// 放在 GitHub Pages 時依網址找出 repo（改名也不用改程式），其他主機用預設 repo
+function tdxDataBase() {
+  const m = /^([\w-]+)\.github\.io$/i.exec(location.hostname), repo = location.pathname.split('/')[1];
+  return m && repo ? `https://raw.githubusercontent.com/${m[1]}/${repo}/tdx-data/` : 'https://raw.githubusercontent.com/kevincheng840505/waiting-room/tdx-data/';
+}
 const tdxFile = path => TDX_DATA + path.replace(/\//g, '_') + '.json';
 const TDX_CRED = { proxy: true };
 const TDX = {
