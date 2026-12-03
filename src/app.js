@@ -1773,7 +1773,7 @@ const Share = {
     }
     return u.toString();
   },
-  title() { const t = S.follow; return t ? `鐵道脈動：${trainTitle(t)}（${t.origin} → ${t.dest}）` : '鐵道脈動：全台鐵道即時動態'; },
+  title() { const t = S.follow; return t ? `候車室：${trainTitle(t)}（${t.origin} → ${t.dest}）` : '候車室：全台交通即時動態'; },
   async share() {
     const url = this.url();
     try {
