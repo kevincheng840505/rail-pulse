@@ -133,7 +133,7 @@ function hudStats() {
   let lateN = 0, liveN = 0, sum = 0, live = false;
   for (const { trip } of S.positions) {
     const g = sysGroup(trip.sys); c[g]++;
-    const key = trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : trip.line ? trip.line.name : trip.type;
+    const key = trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : trip.line ? trip.line.label || trip.line.name : trip.type; // 支線（蘆洲、小碧潭、林鐵沼平線…）併入主線
     const L = lines.get(key) || { name: key === 'TRA' ? '台鐵' : key === 'THSR' ? '高鐵' : key, color: key === 'TRA' ? '#9DB0C2' : trip.color, n: 0, late: 0, sys: trip.sys };
     L.n++;
     if (trip.sys === 'TRA') {
@@ -148,7 +148,7 @@ function hudStats() {
   return { c, total: c.tra + c.hsr + c.mrt, air, lines, live,
     ontime: liveN ? Math.round((1 - lateN / liveN) * 1000) / 10 : 100, avg: liveN ? sum / liveN : 0, lateN };
 }
-const SYS_ORDER = { TRA: 0, THSR: 1, TRTC: 2, TYMC: 3, TMRT: 4, KRTC: 5 };
+const SYS_ORDER = { TRA: 0, AFR: 0.5, THSR: 1, TRTC: 2, NTM: 2.5, TYMC: 3, TMRT: 4, KRTC: 5, KLRT: 6 };
 let hudRKey = '';
 function renderHudR() {
   const s = hudStats(), wx = lookWx(), W = WEATHER[wx] || WEATHER.clear, r = S.realWx;

@@ -83,6 +83,29 @@ body.clean #notice { top:calc(env(safe-area-inset-top,0px) + 18px); }
 #loccard .bar { margin-top:12px; height:2px; background:var(--line); border-radius:2px; overflow:hidden; }
 #loccard .bar i { display:block; height:100%; background:var(--tone); transform-origin:left; }
 body.clean #loccard { bottom:calc(env(safe-area-inset-bottom,0px) + 24px); }
+/* 到站播報：跟拍的列車快進站時，畫面上方中央的「下一站」字卡（毛玻璃、左邊路線色條、底下倒數細線） */
+#arrive { position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 112px); z-index:4; pointer-events:none; min-width:min(300px, calc(100% - 28px)); max-width:calc(100% - 28px); box-sizing:border-box;
+  padding:12px 22px 12px 24px; border-radius:16px; background:var(--glass); backdrop-filter:blur(16px) saturate(1.2); -webkit-backdrop-filter:blur(16px) saturate(1.2); border:1px solid var(--line);
+  opacity:0; transform:translate(-50%, -10px); transition:opacity .8s ease, transform .8s ease; overflow:hidden; --tone:var(--accent); text-align:left; }
+#arrive::before { content:''; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--tone); }
+#arrive.on { opacity:1; transform:translate(-50%, 0); }
+#arrive .k { display:flex; gap:10px; align-items:baseline; font-size:12px; color:var(--muted); letter-spacing:.16em; }
+#arrive .k .en { font-family:var(--font-mono); font-size:10.5px; color:var(--faint); letter-spacing:.12em; }
+#arrive .nm { margin-top:4px; font-family:var(--font-display); font-weight:900; font-size:clamp(26px, 4.2vw, 40px); letter-spacing:.12em; color:var(--ink); line-height:1.15; }
+#arrive .sub { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:6px; font-size:13px; color:var(--muted); letter-spacing:.04em; }
+#arrive .sub .pl { color:var(--ink); font-weight:700; }
+#arrive .xf { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; font-size:12px; }
+#arrive .xf .lab { color:var(--faint); letter-spacing:.12em; margin-right:2px; }
+#arrive .xf .chip { padding:1px 8px 1px 7px; border-radius:999px; border:1px solid var(--line); color:var(--ink); white-space:nowrap; }
+#arrive .xf .chip::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--c); margin-right:5px; vertical-align:1px; }
+#arrive .bar { margin-top:10px; height:2px; background:var(--line); border-radius:2px; overflow:hidden; }
+#arrive .bar i { display:block; height:100%; background:var(--tone); transform-origin:left; }
+body.clean #arrive { top:calc(env(safe-area-inset-top,0px) + 62px); }
+body.airwatch #arrive { display:none; }
+@media (max-width: 640px) { #arrive { top:calc(env(safe-area-inset-top,0px) + 104px); padding:10px 16px 10px 18px; } #arrive .nm { font-size:26px; } }
+#sharetoast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 140px); transform:translate(-50%, 8px); z-index:6; padding:8px 16px; border-radius:999px; font-size:13px; opacity:0; pointer-events:none; transition:opacity .4s ease, transform .4s ease; }
+#sharetoast.on { opacity:1; transform:translate(-50%, 0); }
+#caption .next .lab .plat { margin-left:8px; padding:0 7px; border-radius:999px; border:1px solid var(--line); color:var(--ink); font-size:11px; }
 #cruisefade { position:fixed; inset:0; z-index:3; background:#05080D; opacity:0; pointer-events:none; transition:opacity .9s ease; }
 body.clean #spotcap { top:calc(env(safe-area-inset-top,0px) + 62px); }
 /* 看飛機 */
@@ -318,6 +341,7 @@ body.hud #nextdep { display:flex; }
   body.hud .maplibregl-ctrl-bottom-right { bottom:auto; }
   #hudB { height:32px; } #hudtk .ev { font-size:12px; }
   #hudbtn { display:none; } /* 手機工具列放不下，改從 ⚙ 設定開關 */
+  #sharebtn { display:none; } /* 手機改用字卡上的「分享」 */
 }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
 </style>
@@ -336,6 +360,7 @@ body.hud #nextdep { display:flex; }
   <button class="ib" id="skybtn" title="光線與天氣" aria-label="光線與天氣"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
   <button class="ib" id="overview" title="回到全台" aria-label="回到全台"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="ib" id="cleanbtn" title="隱藏介面（F）" aria-label="隱藏介面" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="ib" id="sharebtn" title="分享連結：直接開到這班車或這個畫面" aria-label="分享連結"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12"/></svg></button>
   <button class="ib" id="setbtn" title="設定" aria-label="設定"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </div>
 
@@ -393,8 +418,8 @@ body.hud #nextdep { display:flex; }
   </section>
   <section>
     <h4>環境音</h4>
-    <div class="row"><button id="ambbtn" aria-pressed="true">雨聲與雷聲</button></div>
-    <div class="note">跟著天氣出聲（下雨、雷雨時），和音樂分開：音樂暫停時雨聲照樣會下。</div>
+    <div class="row"><button id="ambbtn" aria-pressed="true">雨聲與雷聲</button><button id="sfxbtn" aria-pressed="true">到站提示・平交道</button></div>
+    <div class="note">跟著天氣出聲（下雨、雷雨時），和音樂分開：音樂暫停時雨聲照樣會下。跟拍的列車快到站時響一聲提示音，鏡頭附近的平交道有車經過時會噹噹響。</div>
   </section>
   <section>
     <h4>曲目</h4>
@@ -727,6 +752,8 @@ THSR: `
 左營,22.6874,120.3075
 `,
 TRTC: `
+小碧潭,24.9722,121.5300
+新北投,25.1369,121.5030
 頂埔,24.9596,121.4205
 永寧,24.9668,121.4361
 土城,24.9731,121.4442
@@ -906,29 +933,35 @@ KRTC: `
 左營,22.6874,120.3075
 世運,22.7022,120.3020
 油廠國小,22.7153,120.3048
-楠梓加工區,22.7230,120.3110
+楠梓科技園區,22.7230,120.3110
 後勁,22.7320,120.3170
 都會公園,22.7400,120.3170
 青埔,22.7517,120.3203
 橋頭糖廠,22.7563,120.3196
 橋頭火車站,22.7608,120.3105
-南岡山,22.7880,120.2960
-西子灣,22.6214,120.2747
+岡山高醫,22.7880,120.2960
+哈瑪星,22.6214,120.2747
 鹽埕埔,22.6247,120.2835
-市議會,22.6293,120.2958
+前金,22.6293,120.2958
 信義國小,22.6296,120.3100
 文化中心,22.6303,120.3174
 五塊厝,22.6290,120.3280
-技擊館,22.6261,120.3337
+苓雅運動園區,22.6261,120.3337
 衛武營,22.6243,120.3409
 鳳山西站,22.6252,120.3512
 鳳山,22.6265,120.3580
 大東,22.6250,120.3640
 鳳山國中,22.6230,120.3720
 大寮,22.6211,120.3916
+岡山車站,22.7925,120.3005
+`,
+KLRT: `
 籬仔內,22.6040,120.3260
+凱旋瑞田,22.6002,120.3218
 前鎮之星,22.5965,120.3157
+凱旋中華,22.5960,120.3112
 夢時代,22.5954,120.3070
+經貿園區,22.6012,120.3036
 軟體園區,22.6067,120.3020
 高雄展覽館,22.6077,120.2995
 旅運中心,22.6140,120.2912
@@ -940,8 +973,74 @@ KRTC: `
 壽山公園,22.6290,120.2740
 文武聖殿,22.6380,120.2790
 鼓山區公所,22.6450,120.2810
+鼓山,22.6485,120.2832
+馬卡道,22.6522,120.2850
+台鐵美術館,22.6545,120.2866
 內惟藝術中心,22.6560,120.2880
-美術館園區,22.6600,120.2930
+美術館,22.6600,120.2930
+聯合醫院,22.6612,120.2975
+龍華國小,22.6628,120.3025
+愛河之心,22.6640,120.3060
+新上國小,22.6625,120.3110
+大順民族,22.6585,120.3165
+灣仔內,22.6535,120.3198
+高雄高工,22.6478,120.3212
+樹德家商,22.6430,120.3218
+科工館,22.6385,120.3225
+聖功醫院,22.6325,120.3232
+凱旋公園,22.6270,120.3245
+衛生局,22.6222,120.3252
+五權國小,22.6172,120.3256
+凱旋武昌,22.6125,120.3260
+凱旋二聖,22.6085,120.3263
+輕軌機廠,22.6058,120.3266
+`,
+NTM: `
+紅樹林,25.1548,121.4598
+竿蓁林,25.1590,121.4538
+淡金鄧公,25.1652,121.4505
+淡江大學,25.1718,121.4485
+淡金北新,25.1772,121.4467
+新市一路,25.1830,121.4475
+淡水行政中心,25.1878,121.4436
+濱海義山,25.1912,121.4378
+濱海沙崙,25.1925,121.4303
+淡海新市鎮,25.1965,121.4290
+崁頂,25.2012,121.4255
+台北海洋大學,25.1882,121.4255
+沙崙,25.1852,121.4195
+淡水漁人碼頭,25.1822,121.4148
+雙城,24.9551,121.5045
+玫瑰中國城,24.9583,121.5106
+台北小城,24.9596,121.5168
+耕莘安康院區,24.9618,121.5221
+景文科大,24.9642,121.5266
+安康,24.9663,121.5310
+陽光運動公園,24.9712,121.5342
+新和國小,24.9760,121.5356
+十四張,24.9858,121.5285
+`,
+AFR: `
+嘉義,23.4791,120.4413
+北門,23.4860,120.4555
+鹿麻產,23.4797,120.5098
+竹崎,23.5231,120.5508
+木屐寮,23.5164,120.5720
+樟腦寮,23.5084,120.5953
+獨立山,23.5034,120.6044
+梨園寮,23.5087,120.6207
+交力坪,23.5030,120.6398
+水社寮,23.5013,120.6590
+奮起湖,23.5052,120.6956
+多林,23.5097,120.7180
+十字路,23.5005,120.7375
+屏遮那,23.5000,120.7632
+二萬平,23.5105,120.7883
+阿里山,23.5103,120.8046
+沼平,23.5178,120.8077
+神木,23.5173,120.7979
+對高岳,23.5228,120.8143
+祝山,23.5214,120.8210
 `
 };
 
@@ -969,7 +1068,9 @@ const LINES = [
   // 台北捷運
   { sys:'TRTC', id:'BR', name:'文湖線', color:'#C48C31', st:'動物園 木柵 萬芳社區 萬芳醫院 辛亥 麟光 六張犁 科技大樓 大安 忠孝復興 南京復興 中山國中 松山機場 大直 劍南路 西湖 港墘 文德 內湖 大湖公園 葫洲 東湖 南港軟體園區 南港展覽館', hw:[4,8], spd:32 },
   { sys:'TRTC', id:'R', name:'淡水信義線', color:'#E3002C', st:'淡水 紅樹林 竹圍 關渡 忠義 復興崗 北投 奇岩 唭哩岸 石牌 明德 芝山 士林 劍潭 圓山 民權西路 雙連 中山 台北車站 台大醫院 中正紀念堂 東門 大安森林公園 大安 信義安和 台北101/世貿 象山', hw:[4,8], spd:38 },
+  { sys:'TRTC', id:'RB', name:'淡水信義線（新北投）', color:'#E3002C', st:'北投 新北投', hw:[12,15], spd:30, label:'淡水信義線' },
   { sys:'TRTC', id:'G', name:'松山新店線', color:'#008659', st:'松山 南京三民 台北小巨蛋 南京復興 松江南京 中山 北門 西門 小南門 中正紀念堂 古亭 台電大樓 公館 萬隆 景美 大坪林 七張 新店區公所 新店', hw:[5,8], spd:34 },
+  { sys:'TRTC', id:'GB', name:'松山新店線（小碧潭）', color:'#008659', st:'七張 小碧潭', hw:[13,16], spd:30, label:'松山新店線' },
   { sys:'TRTC', id:'O', name:'中和新蘆線', color:'#F8B61C', st:'南勢角 景安 永安市場 頂溪 古亭 東門 忠孝新生 松江南京 行天宮 中山國小 民權西路 大橋頭 台北橋 菜寮 三重 先嗇宮 頭前庄 新莊 輔大 丹鳳 迴龍', hw:[6,10], spd:34 },
   { sys:'TRTC', id:'OL', name:'中和新蘆線（蘆洲）', color:'#F8B61C', st:'南勢角 景安 永安市場 頂溪 古亭 東門 忠孝新生 松江南京 行天宮 中山國小 民權西路 大橋頭 三重國小 三和國中 徐匯中學 三民高中 蘆洲', hw:[6,10], spd:34, label:'中和新蘆線' },
   { sys:'TRTC', id:'BL', name:'板南線', color:'#0070BD', st:'頂埔 永寧 土城 海山 亞東醫院 府中 板橋 新埔 江子翠 龍山寺 西門 台北車站 善導寺 忠孝新生 忠孝復興 忠孝敦化 國父紀念館 市政府 永春 後山埤 昆陽 南港 南港展覽館', hw:[4,7], spd:38 },
@@ -979,9 +1080,18 @@ const LINES = [
   // 台中捷運
   { sys:'TMRT', id:'TG', name:'台中捷運綠線', color:'#8EC31F', st:'北屯總站 舊社 松竹 四維國小 文心崇德 文心中清 文華高中 文心櫻花 市政府 水安宮 文心森林公園 南屯 豐樂公園 大慶 九張犁 九德 烏日 高鐵台中站', hw:[8,10], spd:34 },
   // 高雄捷運
-  { sys:'KRTC', id:'KR', name:'高雄捷運紅線', color:'#E20B65', st:'小港 高雄國際機場 草衙 前鎮高中 凱旋 獅甲 三多商圈 中央公園 美麗島 高雄車站 後驛 凹子底 巨蛋 生態園區 左營 世運 油廠國小 楠梓加工區 後勁 都會公園 青埔 橋頭糖廠 橋頭火車站 南岡山', hw:[6,8], spd:38 },
-  { sys:'KRTC', id:'KO', name:'高雄捷運橘線', color:'#FAA73F', st:'西子灣 鹽埕埔 市議會 美麗島 信義國小 文化中心 五塊厝 技擊館 衛武營 鳳山西站 鳳山 大東 鳳山國中 大寮', hw:[8,10], spd:34 },
-  { sys:'KRTC', id:'KC', name:'環狀輕軌', color:'#7CBD52', st:'籬仔內 凱旋 前鎮之星 夢時代 軟體園區 高雄展覽館 旅運中心 光榮碼頭 真愛碼頭 駁二大義 駁二蓬萊 哈瑪星 壽山公園 文武聖殿 鼓山區公所 內惟藝術中心 美術館園區', hw:[10,12], spd:18 },
+  { sys:'KRTC', id:'KR', name:'高雄捷運紅線', color:'#E20B65', st:'小港 高雄國際機場 草衙 前鎮高中 凱旋 獅甲 三多商圈 中央公園 美麗島 高雄車站 後驛 凹子底 巨蛋 生態園區 左營 世運 油廠國小 楠梓科技園區 後勁 都會公園 青埔 橋頭糖廠 橋頭火車站 岡山高醫 岡山車站', hw:[6,8], spd:38 },
+  { sys:'KRTC', id:'KO', name:'高雄捷運橘線', color:'#FAA73F', st:'哈瑪星 鹽埕埔 前金 美麗島 信義國小 文化中心 五塊厝 苓雅運動園區 衛武營 鳳山西站 鳳山 大東 鳳山國中 大寮', hw:[8,10], spd:34 },
+  { sys:'KLRT', id:'KC', name:'環狀輕軌', color:'#7CBD52', st:'籬仔內 凱旋瑞田 前鎮之星 凱旋中華 夢時代 經貿園區 軟體園區 高雄展覽館 旅運中心 光榮碼頭 真愛碼頭 駁二大義 駁二蓬萊 哈瑪星 壽山公園 文武聖殿 鼓山區公所 鼓山 馬卡道 台鐵美術館 內惟藝術中心 美術館 聯合醫院 龍華國小 愛河之心 新上國小 大順民族 灣仔內 高雄高工 樹德家商 科工館 聖功醫院 凱旋公園 衛生局 五權國小 凱旋武昌 凱旋二聖 輕軌機廠 籬仔內', hw:[10,12], spd:18, loop:true },
+  // 新北捷運（輕軌）
+  { sys:'NTM', id:'V', name:'淡海輕軌綠山線', color:'#8CC63F', st:'紅樹林 竿蓁林 淡金鄧公 淡江大學 淡金北新 新市一路 淡水行政中心 濱海義山 濱海沙崙 淡海新市鎮 崁頂', hw:[15,15], spd:20, label:'淡海輕軌' },
+  { sys:'NTM', id:'VB', name:'淡海輕軌藍海線', color:'#3FA9D9', st:'紅樹林 竿蓁林 淡金鄧公 淡江大學 淡金北新 新市一路 淡水行政中心 濱海義山 濱海沙崙 台北海洋大學 沙崙 淡水漁人碼頭', hw:[20,30], spd:20, label:'淡海輕軌' },
+  { sys:'NTM', id:'K', name:'安坑輕軌', color:'#C8A464', st:'雙城 玫瑰中國城 台北小城 耕莘安康院區 景文科大 安康 陽光運動公園 新和國小 十四張', hw:[10,15], spd:22 },
+  // 阿里山林業鐵路（班表見 engine.js 的 genAFR）
+  { sys:'AFR', id:'AF', name:'阿里山林業鐵路', color:'#B8322A', st:'嘉義 北門 鹿麻產 竹崎 木屐寮 樟腦寮 獨立山 梨園寮 交力坪 水社寮 奮起湖 多林 十字路 屏遮那 二萬平 阿里山' },
+  { sys:'AFR', id:'AZ', name:'沼平線', color:'#B8322A', st:'阿里山 沼平', label:'阿里山林業鐵路' },
+  { sys:'AFR', id:'AS', name:'神木線', color:'#B8322A', st:'阿里山 神木', label:'阿里山林業鐵路' },
+  { sys:'AFR', id:'AC', name:'祝山線', color:'#B8322A', st:'阿里山 對高岳 祝山', label:'阿里山林業鐵路' },
 ];
 
 const SYSTEMS = {
@@ -991,6 +1101,9 @@ const SYSTEMS = {
   TYMC: { name:'桃園機場捷運', short:'捷', group:'mrt' },
   TMRT: { name:'台中捷運', short:'捷', group:'mrt' },
   KRTC: { name:'高雄捷運', short:'捷', group:'mrt' },
+  KLRT: { name:'高雄輕軌', short:'輕', group:'mrt' },
+  NTM:  { name:'新北捷運', short:'捷', group:'mrt' },
+  AFR:  { name:'阿里山林鐵', short:'林', group:'tra' },
 };
 
 /* 台鐵車種 */
@@ -1269,9 +1382,12 @@ function genTHSR() {
 }
 
 /* ---------- 捷運 / 輕軌 ---------- */
+// 環狀線起訖同一站：終點改寫成「順行／逆行」（依路線資料的車站順序）
+const loopDest = (L, nodes) => L.loop && nodes.length > 2 && nodes[0] === nodes[nodes.length - 1] ? (nodes[1] === L.nodes[1] ? '環狀順行' : '環狀逆行') : nodes[nodes.length - 1].name;
 function genMRT() {
+  const out = [];
   for (const L of LINES) {
-    if (L.sys === 'TRA' || L.sys === 'THSR') continue;
+    if (L.sys === 'TRA' || L.sys === 'THSR' || L.sys === 'AFR') continue;
     const [hwPeak, hwOff] = L.hw;
     for (const nodes of [L.nodes, L.nodes.slice().reverse()]) {
       const startOff = nodes === L.nodes ? 0 : 1.5;
@@ -1280,11 +1396,49 @@ function genMRT() {
         const h = t / 60;
         const peak = (h >= 7 && h < 9.5) || (h >= 17 && h < 19.5);
         const times = buildTimes(nodes, () => true, t, L.spd, 0.35, 0.15, 1.03);
-        registerTrip({ sys:L.sys, no:'', line:L, type:L.label || L.name, color:L.color, car:'', nodes, times,
-          origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false, seq:j++ });
+        out.push({ sys:L.sys, no:'', line:L, type:L.label || L.name, color:L.color, car:'', nodes, times,
+          origin:nodes[0].name, dest:loopDest(L, nodes), delay:0, live:false, seq:j++ });
         t += peak ? hwPeak : hwOff;
       }
     }
+  }
+  spreadTrips(out);
+  out.forEach(registerTrip);
+}
+
+/* ---------- 阿里山林業鐵路 ----------
+   TDX 沒有林鐵的班表，依林業保育署公告的固定班次整理（每天差不多）：
+   本線 嘉義 09:00 開往阿里山、10:00 開往奮起湖，下午各一班回嘉義；
+   祝山線看日出（12 月約 05:40 開），沼平線、神木線白天每 30～40 分一班 */
+const AFR_STOPS = new Set('北門 竹崎 交力坪 奮起湖 十字路 二萬平'.split(' '));
+// dur：全程分鐘數（山路之字形、螺旋，站間直線距離換算不準，直接用官方全程時間）
+const AFR_SERVICES = [
+  { no:'1', type:'阿里山號', wp:['嘉義','阿里山'], at:['09:00'], dur:205 },
+  { no:'2', type:'阿里山號', wp:['阿里山','嘉義'], at:['13:30'], dur:195 },
+  { no:'11', type:'中興號', wp:['嘉義','奮起湖'], at:['10:00'], dur:140 },
+  { no:'12', type:'中興號', wp:['奮起湖','嘉義'], at:['14:10'], dur:130 },
+  { no:'51', type:'祝山線', wp:['阿里山','祝山'], at:['05:40'] },
+  { no:'52', type:'祝山線', wp:['祝山','阿里山'], at:['07:00', '07:40'] },
+  { no:'31', type:'沼平線', wp:['阿里山','沼平'], from:'08:30', to:'16:00', hw:40 },
+  { no:'32', type:'沼平線', wp:['沼平','阿里山'], from:'08:45', to:'16:15', hw:40 },
+  { no:'41', type:'神木線', wp:['阿里山','神木'], from:'09:00', to:'16:00', hw:35 },
+  { no:'42', type:'神木線', wp:['神木','阿里山'], from:'09:15', to:'16:15', hw:35 },
+];
+function genAFR() {
+  for (const s of AFR_SERVICES) {
+    const L = LINES.find(L => L.sys === 'AFR' && L.nodes.some(n => n.name === s.wp[1]) && L.nodes.some(n => n.name === s.wp[0]));
+    if (!L) continue;
+    const a = L.nodes.findIndex(n => n.name === s.wp[0]), b = L.nodes.findIndex(n => n.name === s.wp[1]);
+    const nodes = a < b ? L.nodes.slice(a, b + 1) : L.nodes.slice(b, a + 1).reverse();
+    const times = s.at ? s.at.map(hm) : [];
+    if (s.hw) for (let t = hm(s.from); t <= hm(s.to); t += s.hw) times.push(t);
+    times.forEach((t0, j) => {
+      // 本線約 20 km/h（之字形路線、螺旋爬山），支線短、慢慢開
+      const main = L.id === 'AF', times = buildTimes(nodes, n => AFR_STOPS.has(n.name), t0, main ? 23 : 12, main ? 3 : 1, main ? 1 : 0.5, 1.05);
+      if (s.dur) { const k = s.dur / (times[times.length - 1].arr - t0); for (const x of times) { x.arr = t0 + (x.arr - t0) * k; x.dep = t0 + (x.dep - t0) * k; } }
+      registerTrip({ sys:'AFR', no:s.no + (j ? '-' + (j + 1) : ''), line:L, type:s.type, color:L.color, car:'林鐵客車', nodes, times,
+        origin:nodes[0].name, dest:nodes[nodes.length - 1].name, delay:0, live:false });
+    });
   }
 }
 
@@ -1297,7 +1451,33 @@ function resetTrips(keep) {
 
 function generateAll() {
   resetTrips();
-  genTRA(); genTHSR(); genMRT();
+  genTRA(); genTHSR(); genMRT(); genAFR();
+}
+
+/* 共用路段上的班次錯開：區間車和全線車、兩條支線（例如中和新蘆線的迴龍、蘆洲）在共用的路段上，
+   如果剛好同一分鐘經過，畫面上兩列疊在一起只會剩一列。全線車先排好，其餘的班次在第一個共用的區間
+   如果和已排好的班次相差不到間隔的 1/4，就移到前後兩班的正中間 */
+function spreadTrips(trips) {
+  const li = new Map(LINES.map((L, i) => [L, i]));
+  const order = trips.slice().sort((a, b) => (li.get(a.line) - li.get(b.line)) || ((b.nodes.length === b.line.nodes.length) - (a.nodes.length === a.line.nodes.length)));
+  const idx = new Map(); // "站>站" -> 已排好的班次在這一段的開車時間
+  for (const t of order) {
+    let k = -1, deps = null;
+    for (let i = 0; i < t.nodes.length - 1; i++) { const d = idx.get(t.nodes[i].id + '>' + t.nodes[i + 1].id); if (d && d.length) { k = i; deps = d; break; } }
+    if (deps) {
+      const me = t.times[k].dep;
+      let prev = -Infinity, next = Infinity;
+      for (const v of deps) { if (v <= me && v > prev) prev = v; if (v > me && v < next) next = v; }
+      if (prev > -Infinity && next < Infinity) {
+        const gap = next - prev;
+        if (Math.min(me - prev, next - me) < gap / 4) { const sh = (prev + next) / 2 - me; for (const x of t.times) { x.arr += sh; x.dep += sh; } }
+      } else if (prev > -Infinity && me - prev < 1) { for (const x of t.times) { x.arr += 2; x.dep += 2; } }
+    }
+    for (let i = 0; i < t.nodes.length - 1; i++) {
+      const key = t.nodes[i].id + '>' + t.nodes[i + 1].id; let d = idx.get(key); if (!d) idx.set(key, d = []);
+      d.push(t.times[i].dep);
+    }
+  }
 }
 
 /* ---------- 位置計算 ---------- */
@@ -1546,7 +1726,7 @@ const TDX = {
     trips.forEach(registerTrip);
   },
   /* ---------- 捷運與輕軌：TDX 站間行駛時間、班距、首末班車 ---------- */
-  METRO_OPS: [['TRTC', 'TRTC'], ['TYMC', 'TYMC'], ['TMRT', 'TMRT'], ['KRTC', 'KRTC'], ['KLRT', 'KRTC']],
+  METRO_OPS: [['TRTC', 'TRTC'], ['TYMC', 'TYMC'], ['TMRT', 'TMRT'], ['KRTC', 'KRTC'], ['KLRT', 'KLRT'], ['NTMC', 'TRTC'], ['NTDLRT', 'NTM'], ['NTALRT', 'NTM']],
   async loadMetro(cred) {
     // 捷運站間時間、班距、首末班車很少變：讀到的存在瀏覽器 3 天，再開頁直接用，不必再排 15 個 TDX 請求
     const all = await Promise.all(this.METRO_OPS.map(async ([op, sys]) => {
@@ -1559,8 +1739,10 @@ const TDX = {
       if (D.s2s.length && D.fl.length) cacheDB.set(key, { t: Date.now(), s2s: D.s2s, freq: D.freq, fl: D.fl });
       return D;
     }));
-    const trips = [], covered = new Set();
-    const zh = v => normName(typeof v === 'string' ? v : v && (v.Zh_tw || v.zh_tw) || '');
+    const trips = [], covered = new Set(), done = new Set();
+    // 站名比對：各家寫法不同（「三重站」「臺鐵美術館」「灣仔內(大順鼎山)」），去掉括號與結尾的「站」（「台北車站」除外）
+    const st = s => { s = normName(s).replace(/[（(].*?[)）]/g, ''); return s.length > 2 && s.endsWith('站') && !s.endsWith('車站') ? s.slice(0, -1) : s; };
+    const zh = v => st(typeof v === 'string' ? v : v && (v.Zh_tw || v.zh_tw) || '');
     const wd = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(Date.now() + 8 * 3600e3).getUTCDay()];
     const tod = s => { if (!s || !/^\d{1,2}:\d{2}/.test(s)) return null; let m = hm(s); if (m < 180) m += 1440; return m; };
     for (const D of all) {
@@ -1569,8 +1751,12 @@ const TDX = {
       for (const r of D.s2s) for (const x of (r.TravelTimes || [])) {
         const a = zh(x.FromStationName), b = zh(x.ToStationName);
         if (!a || !b || !(x.RunTime > 0)) continue;
-        run.set(a + '>' + b, x.RunTime / 60); if (!run.has(b + '>' + a)) run.set(b + '>' + a, x.RunTime / 60);
-        if (x.StopTime > 0) { dwell.set(a, x.StopTime / 60); if (!dwell.has(b)) dwell.set(b, x.StopTime / 60); }
+        // 同一對車站可能出現好幾次（機捷、環狀輕軌列出任兩站，反方向繞一圈的也算），取最短的那個才是相鄰兩站
+        const v = x.RunTime / 60, k1 = a + '>' + b, k2 = b + '>' + a;
+        if (!(run.get(k1) <= v)) run.set(k1, v);
+        if (!(run.get(k2) <= v)) run.set(k2, v);
+        // 高雄捷運每站都填 300 秒（實際約 30 秒），停站時間最多算 40 秒
+        if (x.StopTime > 0) { const w = Math.min(40, x.StopTime) / 60; dwell.set(a, w); if (!dwell.has(b)) dwell.set(b, w); }
       }
       // 今天適用的班距
       const freqOf = (routeId, lineId) => {
@@ -1588,18 +1774,33 @@ const TDX = {
       for (const r of D.s2s) {
         const tt = (r.TravelTimes || []).slice().sort((a, b) => (a.Sequence || 0) - (b.Sequence || 0));
         if (!tt.length) continue;
-        const names = [zh(tt[0].FromStationName), ...tt.map(x => zh(x.ToStationName))];
+        // 車站順序：依序號第一次出現的先後。台北捷運只列相鄰兩站，機捷、高雄輕軌卻列出「任兩站」的組合，
+        // 這樣排兩種都對；起訖同一站（環狀輕軌繞一圈）表示環狀線，最後接回起點
+        const names = [], seen = new Set(); let loop = false;
+        for (const x of tt) {
+          const a = zh(x.FromStationName), b = zh(x.ToStationName);
+          if (a === b) { loop = true; continue; }
+          for (const v of [a, b]) if (v && !seen.has(v)) { seen.add(v); names.push(v); }
+        }
+        if (names.length < 2) continue;
         // 找出包含這條路線全部車站、且順序連續的本站路線
-        let L = null, i0 = -1, rev = false;
+        let L = null, i0 = -1, rev = false, best = null;
         for (const C of LINES) {
           if (C.sys !== D.sys) continue;
-          const nm = C.nodes.map(n => normName(n.name));
-          for (const [seq, flip] of [[names, false], [names.slice().reverse(), true]]) {
+          const nm = C.nodes.map(n => st(n.name)), ring = C.loop && nm[0] === nm[nm.length - 1];
+          const base = ring || loop ? names.concat(names[0]) : names;
+          for (const [seq, flip] of [[base, false], [base.slice().reverse(), true]]) {
             const k = nm.indexOf(seq[0]);
-            if (k >= 0 && seq.every((x, j) => nm[k + j] === x) && (!L || C.nodes.length < L.nodes.length)) { L = C; i0 = k; rev = flip; }
+            if (k >= 0 && seq.every((x, j) => nm[k + j] === x) && (!L || C.nodes.length < L.nodes.length)) { L = C; i0 = k; rev = flip; best = seq.slice(); }
           }
         }
         if (!L) continue;
+        names.length = 0; names.push(...best);
+        // 同一條路線的去程、回程常各給一筆，兩筆都會產生雙向班次，只用第一筆（以前高雄、台中捷運因此每班車重複兩次）
+        const dk = L.id + ':' + i0 + ':' + names.length;
+        if (done.has(dk)) continue;
+        done.add(dk);
+        if (rev) rev = false; // names 已經換成路線上的順序
         const F = freqOf(r.RouteID, r.LineID);
         if (F === false) continue; // 今天不開行
         // 只有跑完整條路線的資料才取代推估班次；只對到區間車時保留原本的全線推估
@@ -1608,13 +1809,18 @@ const TDX = {
         const dirs = [rev ? seg.slice().reverse() : seg, rev ? seg : seg.slice().reverse()];
         const heads = ((F && F.Headways) || []).map(h => ({ a: tod(h.StartTime), b: tod(h.EndTime), hw: ((+h.MinHeadwayMins || +h.MaxHeadwayMins) + (+h.MaxHeadwayMins || +h.MinHeadwayMins)) / 2 }))
           .filter(h => h.a != null && h.b != null && h.hw > 0).map(h => (h.b <= h.a ? { ...h, b: h.b + 1440 } : h));
+        // 有班距資料但每一段都是 0（例如松山—台電大樓區間車目前停駛）：今天不開，不要改用推估班距
+        if (F && (F.Headways || []).length && !heads.length) continue;
         const hwAt = t => { const h = heads.find(h => t >= h.a && t < h.b) || heads.find(h => t + 1440 >= h.a && t + 1440 < h.b); return h ? h.hw : null; };
         const [hwPeak, hwOff] = L.hw;
+        // 區間車（只跑一段的路線）和全線車班距常一樣：錯開半個班距，不然兩班車在共用路段疊在一起，畫面上只剩一列
+        const part = names.length < L.nodes.length;
         dirs.forEach((nodes, d) => {
-          const o = normName(nodes[0].name), z = normName(nodes[nodes.length - 1].name);
+          const o = st(nodes[0].name), z = st(nodes[nodes.length - 1].name);
           const fl = firstLast(o, z);
           let t0 = fl && tod(fl.FirstTrainTime), t1 = fl && tod(fl.LastTrainTime);
           if (t0 == null) t0 = heads.length ? Math.min(...heads.map(h => h.a)) + d * 1.5 : hm('06:00') + d * 1.5;
+          if (part) t0 += (hwAt(t0) || hwOff) / 2;
           if (t1 == null) t1 = heads.length ? Math.max(...heads.map(h => h.b)) : 24 * 60;
           if (t1 <= t0) t1 += 1440;
           // 頭尾不完整的路段（區間車）班距由同一路線的資料決定；全線車都沒有時才用原本的估計
@@ -1623,14 +1829,14 @@ const TDX = {
             const times = []; let c = t;
             for (let k = 0; k < nodes.length; k++) {
               if (k) {
-                const a = normName(nodes[k - 1].name), b = normName(nodes[k].name);
+                const a = st(nodes[k - 1].name), b = st(nodes[k].name);
                 c += run.get(a + '>' + b) || segLen(nodes[k - 1], nodes[k], 1.03) / L.spd * 60 + 0.3;
               }
-              const dw = k && k < nodes.length - 1 ? (dwell.get(normName(nodes[k].name)) || 0.35) : 0;
+              const dw = k && k < nodes.length - 1 ? (dwell.get(st(nodes[k].name)) || 0.35) : 0;
               times.push({ arr: c, dep: c + dw, stop: true }); c += dw;
             }
             trips.push({ sys: L.sys, no: '', line: L, type: L.label || L.name, color: L.color, car: '', nodes, times,
-              origin: nodes[0].name, dest: nodes[nodes.length - 1].name, delay: 0, live: true, tdxMetro: true, seq: j });
+              origin: nodes[0].name, dest: loopDest(L, nodes), delay: 0, live: true, tdxMetro: true, seq: j });
             const h = t / 60, peak = (h >= 7 && h < 9.5) || (h >= 17 && h < 19.5);
             const hw = hwAt(t);
             if (hw) t += hw;
@@ -1646,6 +1852,7 @@ const TDX = {
         });
       }
     }
+    spreadTrips(trips);
     return { trips, covered };
   },
   /* 以 TDX 資料產生的捷運班次取代同一路線的推估班次 */
@@ -2069,6 +2276,44 @@ const Music = (() => {
     s.connect(lp); lp.connect(g); g.connect(ctx.destination); s.start(t); s.stop(t + len + 0.1);
   }
 
+  /* ---------- 列車音效：到站提示音、平交道鈴聲 ----------
+     和音樂、雨聲分開，有自己的開關（rp.music.sfx）。直接接到喇叭，不經過音樂的殘響與壓縮 */
+  let sfxOn = true, sfxOut = null, sfxIdle = 0;
+  try { const v = JSON.parse(localStorage.getItem('rp.music.sfx')); if (typeof v === 'boolean') sfxOn = v; } catch {}
+  function sfxReady() {
+    if (!sfxOn) return false;
+    if (!ctx) init();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (!sfxOut || sfxOut.context !== ctx) { sfxOut = ctx.createGain(); sfxOut.gain.value = 0.9; sfxOut.connect(ctx.destination); }
+    // 沒有音樂、雨聲時，音效播完一陣子就讓音訊環境休息（省電）
+    clearTimeout(sfxIdle); sfxIdle = setTimeout(() => { if (!playing && !ambWanted() && ctx.state === 'running') ctx.suspend(); }, 4000);
+    return ctx.state !== 'closed';
+  }
+  // 柔和的鐘聲：正弦波基音加一點非整數倍泛音，慢慢衰減
+  function bellTone(t, f, vol, len) {
+    for (const [k, a] of [[1, 1], [2.76, 0.18], [5.4, 0.05]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f * k;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * a, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len / k ** 0.5);
+      o.connect(g); g.connect(sfxOut); o.start(t); o.stop(t + len + 0.05);
+    }
+  }
+  // 到站提示音：三個音往上（Sol–Si–Re），輕輕的，不蓋過音樂
+  function chime() {
+    if (!sfxReady()) return;
+    const t = ctx.currentTime + 0.05;
+    [[783.99, 0], [987.77, 0.26], [1174.66, 0.52]].forEach(([f, d], i) => bellTone(t + d, f, i === 2 ? 0.07 : 0.06, 1.6));
+  }
+  // 平交道警報：電子鈴「噹」一聲（兩個不和諧的方波疊在一起，聽起來像警鈴），vol 0~1 依距離
+  function crossingBell(vol) {
+    if (!sfxReady() || !(vol > 0.01)) return;
+    const t = ctx.currentTime + 0.02, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 2400;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    for (const f of [740, 1110]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 0.35); }
+    lp.connect(g); g.connect(sfxOut);
+  }
+
   /* 離線算出一段音樂（測試與試聽用）：把整段的小節一次排好，用 OfflineAudioContext 算成音訊 */
   async function renderOffline(i, sec, from = 0) {
     const saved = { ctx, master, verb, noise, sess, idx, cut, timer, crackle };
@@ -2094,6 +2339,9 @@ const Music = (() => {
     // 瀏覽器要在使用者點過畫面之後才能出聲：第一次點擊時建立音訊環境，雨聲才能單獨播放
     unlock() { if (!ambOn) return; if (!ctx) init(); if (ctx.state === 'suspended' && (playing || ambWanted())) ctx.resume().catch(() => {}); applyRain(); },
     thunder,
+    chime, crossingBell,
+    get sfx() { return sfxOn; },
+    setSfx(on) { sfxOn = !!on; try { localStorage.setItem('rp.music.sfx', JSON.stringify(sfxOn)); } catch {} emit(); },
     async play(i, at = 0) {
       if (!ctx) init();
       if (ctx.state === 'suspended') await ctx.resume();
@@ -2968,7 +3216,10 @@ const Blend = {
 /* ---------- 列車 ---------- */
 const CAR_FIXED = { win: '#141C26', frame: '#23272C', under: '#24282E', bogie: '#1A1D21', wheel: '#3B4046', spring: '#55595F', metal: '#7A8288', grille: '#33393F',
   gang: '#2A2E33', ins: '#C46A3A', panto: '#4A5058', rubber: '#202326', chrome: '#C2C7CC' };
+// 有 Blender 模型的車型（models/tr-*.bin）；其他（例如阿里山林鐵）直接用程式產生的模型，不去下載不存在的檔案
+const BLEND_CARS = new Set(['CHUKUANG', 'E1000', 'EMU3000', 'EMU900', 'KRTC', 'LRT', 'TEMU1000', 'TEMU2000', 'THSR', 'TMRT', 'TRTC', 'TRTC_BR', 'TRTC_Y', 'TYMC', 'TYMC_X']);
 function blendCar(L, key, o) {
+  if (!BLEND_CARS.has(key)) return null;
   const det = !!o.detail, grp = 'tr-' + key + (det ? '-hi' : '-lo');
   const tail = o.back === 'nose' && o.front !== 'nose', cab = o.front === 'nose' || tail;
   const name = key + (cab ? '-cab' : '-mid') + (!cab && o.panto && det ? '-p' : '') + (det ? '-hi' : '-lo');
@@ -3082,7 +3333,7 @@ const NOSE_SHAPE = {
   LRT:      { tipH: 0.72, hp: 1.0,  tipW: 0.6,  wp: 2.4 },
 };
 // 每節車廂單側的車門數
-const DOORS = { THSR: 1, TEMU2000: 1, TEMU1000: 1, EMU3000: 2, E1000: 2, CHUKUANG: 2, EMU900: 3, TRTC: 4, TRTC_BR: 2, TRTC_Y: 3, TYMC: 3, TYMC_X: 2, TMRT: 4, KRTC: 4, LRT: 1 };
+const DOORS = { THSR: 1, TEMU2000: 1, TEMU1000: 1, EMU3000: 2, E1000: 2, CHUKUANG: 2, EMU900: 3, TRTC: 4, TRTC_BR: 2, TRTC_Y: 3, TYMC: 3, TYMC_X: 2, TMRT: 4, KRTC: 4, LRT: 1, AFR: 2 };
 /* 尺寸依各車型公開規格（維基百科）：700T 中間車 25 m、寬 3.38 m、高 3.65 m、車鼻約 8 m；
    普悠瑪 20.7 m／太魯閣 20.5 m、寬 2.9 m；EMU3000、EMU900 20.3 m、寬 2.9 m；
    北捷高運量 C371／C381 23.5 m、寬 3.18 m、高 3.585 m、單側 4 門，不鏽鋼車身配藍色飾條；
@@ -3103,6 +3354,8 @@ const LIVERY = {
   TMRT:     { n:2,  len:22,   w:2.9,  h:3.6,  gap:0.5, nose:2.5, body:'#E4E8EB', roof:'#B4BAC0', name:'台中捷運' },
   KRTC:     { n:3,  len:23.5, w:3.2,  h:3.6,  gap:0.5, nose:1.5, body:'#C9CED3', roof:'#A9AFB5', steel:true, name:'高雄捷運' },
   LRT:      { n:5,  len:6.8,  w:2.65, h:3.4,  gap:0,   nose:1.5, body:'#F1F3F1', roof:'#7CBD52', name:'輕軌' },
+  // 阿里山林鐵 SPC 柴聯車／阿里山號：762 mm 窄軌，車廂短而窄，紅色車身配米白腰帶
+  AFR:      { n:6,  len:13.4, w:2.25, h:3.05, gap:0.6, nose:1.2, body:'#B8322A', stripe:'#EFE4CC', stripe2:'#EFE4CC', roof:'#8E9297', cab:'#B8322A', name:'林鐵' },
 };
 function liveryOf(trip) {
   if (trip.sys === 'THSR') return LIVERY.THSR;
@@ -3116,7 +3369,9 @@ function liveryOf(trip) {
   }
   const id = trip.line && trip.line.id;
   if (trip.sys === 'TRTC') return id === 'BR' ? LIVERY.TRTC_BR : id === 'Y' ? LIVERY.TRTC_Y : LIVERY.TRTC;
-  if (trip.sys === 'KRTC' && id === 'KC') return LIVERY.LRT;
+  if (trip.sys === 'KLRT') return LIVERY.LRT;
+  if (trip.sys === 'NTM') return LIVERY.LRT; // 淡海、安坑輕軌也是 5 節低地板車（約 34 m），腰帶用路線色
+  if (trip.sys === 'AFR') return LIVERY.AFR;
   if (trip.sys === 'TYMC' && /直達/.test((trip.type || '') + (trip.name || ''))) return LIVERY.TYMC_X;
   return LIVERY[trip.sys] || LIVERY.TRTC;
 }
@@ -3267,8 +3522,9 @@ const walker = (out, pts, d, base, id) => { const p = alongPath(pts, d); personF
 /* ---------- 多層車站：捷運交會、台鐵高鐵共構的車站，每條線的月台放在不同樓層 ---------- */
 const LEVEL_H = 8;      // 一層樓高（公尺）
 const RAMP = 0.034;     // 每公尺高差需要的坡道長度（公里），約 3% 的坡度
-const LINE_GROUP = { OL: 'O' }; // 同一條線的支線（中和新蘆線的蘆洲支線）放在同一層
-const levelKey = trip => trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : 'L:' + (trip.line ? LINE_GROUP[trip.line.id] || trip.line.id : trip.type);
+const LINE_GROUP = { OL: 'O', GB: 'G', RB: 'R', VB: 'V' }; // 同一條線的支線（中和新蘆線的蘆洲支線）放在同一層
+// 林鐵在嘉義和台鐵同一層（地面），不要被當成另一層墊高
+const levelKey = trip => trip.sys === 'AFR' ? 'TRA' : trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : 'L:' + (trip.line ? LINE_GROUP[trip.line.id] || trip.line.id : trip.type);
 let LEVELS = null;
 function buildLevels() {
   LEVELS = new Map(); LEVELS.n = TRIPS.length;
@@ -3455,7 +3711,7 @@ const PLATFORM = {
   LRT:  { h: 0.35, w: 3.0, roof: '#DDE3E6', accent: null },
   MRT:  { h: 1.0,  w: 4.5, roof: '#CBD2D8', accent: null },
 };
-function platformSpec(trip) { return trip.sys === 'THSR' ? PLATFORM.THSR : trip.sys === 'TRA' ? PLATFORM.TRA : trip.sys === 'LRT' || /輕軌/.test(trip.type) ? PLATFORM.LRT : PLATFORM.MRT; }
+function platformSpec(trip) { return trip.sys === 'THSR' ? PLATFORM.THSR : trip.sys === 'TRA' ? PLATFORM.TRA : trip.sys === 'AFR' || trip.sys === 'KLRT' || /輕軌/.test(trip.type) ? PLATFORM.LRT : PLATFORM.MRT; }
 /* 車站的股道配置（台鐵、高鐵）：從中線往外是 本線（通過的車走）→ 月台股道 1 → 月台 → 月台股道 2 → 月台…
    停站的車一定開進月台股道，月台兩邊都有車可以停（島式月台）；本線留給不停站、開過去的車。
    大站（轉乘站、樞紐、下面名單）每個方向 2 條月台股道，小站 1 條。捷運、輕軌維持月台直接在本線旁 */
@@ -4166,7 +4422,7 @@ const DOT = COARSE ? 1.35 : 1; // 手機上列車圓點放大 // 這個縮放以
    更新時只重算矩陣，不必重算三角形；鏡頭和車身一定是同一格的位置。 */
 const TrainGL = {
   // 每組各自一份清單：背景車廂、跟拍的列車、附近的列車、月台旅客
-  groups: { cars: { minz: CAR_ZOOM }, focus: { minz: CAR_ZOOM }, near: { minz: CAR_ZOOM }, people: { minz: 16 } },
+  groups: { cars: { minz: CAR_ZOOM }, focus: { minz: CAR_ZOOM }, near: { minz: CAR_ZOOM }, people: { minz: 16 }, xing: { minz: 15 } },
   gl: null, meshes: new Map(),
   set(name, list) {
     const g = this.groups[name];
@@ -5150,10 +5406,69 @@ function trainTitle(t) {
   if (t.no) return `${t.type} ${t.no} 次`;
   return t.type;
 }
+/* 月台編號：依網站 3D 車站的配置（scene.js 的 stationLayout），和畫面上列車停的那一條對得上。
+   順行（台鐵、高鐵單號車次／捷運往路線終點方向）從第 1 月台起編，逆行接在後面；大站每個方向兩條月台股道。
+   TDX 沒有逐車的月台資料，所以這是網站自己的編號，不是車站實際的月台號碼 */
+function platformNo(t, i) {
+  const node = t.nodes[i]; if (!node || !t.times[i] || !t.times[i].stop) return 0;
+  let fwd;
+  if ((t.sys === 'TRA' || t.sys === 'THSR' || t.sys === 'AFR') && /^\d+/.test(t.no)) fwd = parseInt(t.no, 10) % 2 === 1;
+  else {
+    // 用下一站判斷方向；終點站沒有下一站，改用前一站（以前終點站會被算成反方向的月台）
+    const L = t.line, at = k => L ? L.nodes.indexOf(t.nodes[k]) : -1, a = at(i);
+    if (L && L.loop) fwd = t.dest === '環狀順行';
+    else if (i < t.nodes.length - 1) fwd = at(i + 1) > a;
+    else fwd = i > 0 ? at(i - 1) < a : true;
+  }
+  const n = Math.max(1, stationTracks(node, t));
+  let slot = 1;
+  if (t._stopAt && t._stopAt.node === node && t._slot) slot = Math.min(t._slot, n);
+  else { const m = SLOT_MEM.get(t.idx + '|' + node.id); if (m) slot = Math.min(m, n); }
+  return fwd ? slot : n + slot;
+}
+// 轉乘：同一座車站（同名或 300 公尺內）其他路線、系統
+function transfersAt(t, node) {
+  const own = t.line ? (t.line.label || t.line.name) : null, out = new Map();
+  for (const n of NODES) {
+    if (Math.abs(n.x - node.x) > 0.3 || Math.abs(n.y - node.y) > 0.3 || Math.hypot(n.x - node.x, n.y - node.y) > 0.3) continue;
+    if (n.sys === 'TRA' || n.sys === 'THSR' || n.sys === 'AFR') { if (n.sys !== t.sys && n.lines.size) out.set(SYSTEMS[n.sys].name, n.sys === 'THSR' ? '#F07F1F' : n.sys === 'AFR' ? '#B8322A' : '#9DB0C2'); continue; }
+    for (const nm of n.lines) {
+      if (nm === own) continue;
+      const L = LINES.find(L => (L.label || L.name) === nm);
+      out.set(nm, L ? L.color : '#9DB0C2');
+    }
+  }
+  return [...out].slice(0, 5);
+}
+/* ---------- 到站播報：跟拍的列車快進站時，畫面上方打出「下一站」字卡，響一聲提示音 ---------- */
+const Arrive = { key: '', el: null, timer: 0 };
+function arriveCheck(t, m, ni, pos) {
+  if (!t || !pos || pos.atStation || ni < 1 || S.followPaused) return;
+  const left = effTime(t, ni, 'arr') - m;
+  const key = t.idx + '|' + ni;
+  // 進站前約 50 秒；剛開始跟車時離站還很遠就不打，等快到的時候再打
+  if (left > 0.85 || left < 0.05 || Arrive.key === key) return;
+  Arrive.key = key;
+  const node = t.nodes[ni], last = ni === t.nodes.length - 1, plat = platformNo(t, ni), xs = transfersAt(t, node);
+  if (!Arrive.el) { Arrive.el = document.createElement('div'); Arrive.el.id = 'arrive'; Arrive.el.setAttribute('aria-live', 'polite'); document.body.append(Arrive.el); }
+  const el = Arrive.el;
+  el.style.setProperty('--tone', t.color || 'var(--accent)');
+  el.innerHTML = `<div class="k"><span>${last ? '終點站' : '下一站'}</span><span class="en">${last ? 'TERMINAL' : 'NEXT STATION'}</span></div>
+    <div class="nm">${esc(stName(node))}</div>
+    <div class="sub"><span>${esc(trainTitle(t))}</span>${plat ? `<span class="pl">第 ${plat} 月台</span>` : ''}${last ? '<span>感謝您的搭乘</span>' : ''}</div>
+    ${xs.length ? `<div class="xf"><span class="lab">轉乘</span>${xs.map(([n, c]) => `<span class="chip" style="--c:${c}">${esc(n)}</span>`).join('')}</div>` : ''}
+    <div class="bar"><i></i></div>`;
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  const bar = el.querySelector('.bar i'); bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; void bar.offsetWidth;
+  bar.style.transition = 'transform 8s linear'; bar.style.transform = 'scaleX(0)';
+  clearTimeout(Arrive.timer); Arrive.timer = setTimeout(() => el.classList.remove('on'), 8000);
+  Music.chime();
+}
+function arriveHide() { if (Arrive.el) Arrive.el.classList.remove('on'); clearTimeout(Arrive.timer); Arrive.key = ''; }
 let capKey = '', capTimer = 0;
 function renderCaption(force) {
   const t = S.follow;
-  if (!t) { cap.classList.add('fade'); clearTimeout(capTimer); capTimer = setTimeout(() => { if (!S.follow) cap.hidden = true; }, 600); capKey = ''; return; }
+  if (!t) { cap.classList.add('fade'); clearTimeout(capTimer); capTimer = setTimeout(() => { if (!S.follow) cap.hidden = true; }, 600); capKey = ''; if (Arrive.key) arriveHide(); return; }
   clearTimeout(capTimer);
   if (cap.hidden) { cap.hidden = false; requestAnimationFrame(() => cap.classList.remove('fade')); } else cap.classList.remove('fade');
   const m = tripMinute(t), pos = tripPos(t, curMin());
@@ -5168,12 +5483,15 @@ function renderCaption(force) {
     const mins = Math.max(0, Math.round(effTime(t, ni, at ? 'dep' : 'arr') - m));
     eta = at ? (mins ? `${mins} 分後開車` : '即將開車') : (mins ? `${mins} 分後到站` : '即將到站');
   }
+  if (Arrive.key && !Arrive.key.startsWith(t.idx + '|')) arriveHide();
+  arriveCheck(t, m, ni, pos);
+  const plat = ni >= 0 && next && next !== '已抵達終點' && next !== '尚未發車' ? platformNo(t, ni) : 0;
   const total = t.cum[t.cum.length - 1] || 1;
   const progress = pos ? Math.min(1, pos.km / total) : (next === '已抵達終點' ? 1 : 0);
   const dl = Math.round(t.liveDelay != null ? t.liveDelay : t.delay || 0);
   const delay = t.sys === 'TRA' ? (dl ? `<span class="late">晚 ${dl} 分</span>` : '<span class="ok">準點</span>') : '';
   const speed = pos && !pos.atStation ? Math.round((t.cum[pos.seg + 1] - t.cum[pos.seg]) / Math.max(0.1, effTime(t, pos.seg + 1, 'arr') - effTime(t, pos.seg, 'dep')) * 60) : 0;
-  const key = [t.idx, next, eta, Math.round(progress * 200), S.followPaused, speed, dl].join('|');
+  const key = [t.idx, next, eta, Math.round(progress * 200), S.followPaused, speed, dl, plat].join('|');
   if (key === capKey && !force) return;
   capKey = key;
   cap.classList.toggle('mini', !S.capOpen);
@@ -5183,14 +5501,15 @@ function renderCaption(force) {
     <div class="kicker"><span class="dot" style="background:${t.color};color:${t.color}"></span>${esc(SYSTEMS[t.sys].name)}${t.car ? ' · ' + esc(t.car) : ''}${delay ? ' · ' + delay : ''}</div>
     <h2>${esc(trainTitle(t))}</h2>
     <div class="route">${esc(t.origin)} → ${esc(t.dest)}</div>
-    <div class="next"><div><div class="lab">${pos && pos.atStation ? '此刻' : '下一站'}</div><b>${esc(next)}</b></div><span class="eta">${esc(eta)}</span></div>
+    <div class="next"><div><div class="lab">${pos && pos.atStation ? '此刻' : '下一站'}${plat ? `<span class="plat" title="依網站 3D 車站配置編號">第 ${plat} 月台</span>` : ''}</div><b>${esc(next)}</b></div><span class="eta">${esc(eta)}</span></div>
     <div class="bar"><i style="width:${(progress * 100).toFixed(1)}%"></i></div>
     <div class="meta"><span>已過 ${done} / ${stops} 站</span><span>${speed ? '約 ' + speed + ' km/h' : ''}</span></div>
-    <div class="caprow"><button class="pillbtn small" id="leave2">離開</button></div>`;
+    <div class="caprow"><button class="pillbtn small" id="leave2">離開</button><button class="pillbtn small" id="capshare" title="複製直接開到這班車的連結">分享這班車</button></div>`;
 }
 // 字卡預設是一條細長的列，點一下展開完整資訊，再點一下收起
 cap.addEventListener('click', e => {
   const lv = e.target.closest && e.target.closest('#leave, #leave2'); if (lv) { setRoam(false); unfollow(); return; }
+  if (e.target.closest && e.target.closest('#capshare')) { Share.share(); return; }
   S.capOpen = !S.capOpen; store.set('capOpen', S.capOpen); renderCaption(true);
 });
 cap.addEventListener('keydown', e => {
@@ -5310,6 +5629,7 @@ function renderMusic() {
   const T = Music.tracks[Music.index];
   musicBtn.setAttribute('aria-pressed', String(Music.playing));
   $('#ambbtn').setAttribute('aria-pressed', String(Music.ambient));
+  $('#sfxbtn').setAttribute('aria-pressed', String(Music.sfx));
   if (musicPanel.hidden) return;
   $('#mtitle').textContent = T.title; $('#mmood').textContent = T.mood; $('#mdur').textContent = mmss(T.dur);
   const pb = $('#mplay'); pb.innerHTML = Music.playing ? PAUSE_SVG : PLAY_SVG; pb.setAttribute('aria-label', Music.playing ? '暫停' : '播放');
@@ -5324,6 +5644,7 @@ function renderMusicPos() {
 Music.onChange(renderMusic);
 Precip.onFlash = () => Music.thunder();
 $('#ambbtn').addEventListener('click', () => Music.setAmbient(!Music.ambient));
+$('#sfxbtn').addEventListener('click', () => { Music.setSfx(!Music.sfx); if (Music.sfx) Music.chime(); });
 document.addEventListener('pointerdown', () => Music.unlock(), { once: true, capture: true });
 setInterval(renderMusicPos, 500);
 musicBtn.addEventListener('click', () => {
@@ -5486,6 +5807,83 @@ startBtns.forEach(b => { b.disabled = true; });
 $('#startroam').addEventListener('click', () => closeIntro(() => setRoam(true)));
 $('#startpick').addEventListener('click', () => closeIntro(openPicker));
 
+/* ---------- 分享連結 ----------
+   ?train=TRA-152        跟拍這一班（台鐵、高鐵、林鐵用車次）
+   ?line=R&to=象山&at=緯度,經度   捷運沒有車次：同一路線、同方向、離這個位置最近的一班
+   ?at=緯度,經度,縮放,方位,俯仰  自由瀏覽的畫面
+   &v=視角 */
+const Share = {
+  q: new URLSearchParams(location.search),
+  get wanted() { return this.q.has('train') || this.q.has('line') || this.q.has('at'); },
+  url() {
+    const u = new URL(location.href); for (const k of ['train', 'line', 'to', 'at', 'v']) u.searchParams.delete(k);
+    const t = S.follow, f = (v, d) => (+v).toFixed(d);
+    if (t) {
+      const pos = tripPos(t, curMin()), ll = pos ? unproj(pos.x, pos.y) : null;
+      if (t.no && t.sys !== 'TRTC') u.searchParams.set('train', t.sys + '-' + t.no);
+      else if (t.line) { u.searchParams.set('line', t.line.id); u.searchParams.set('to', t.dest); }
+      if (ll && !u.searchParams.has('train')) u.searchParams.set('at', f(ll[1], 5) + ',' + f(ll[0], 5));
+      u.searchParams.set('v', S.view);
+    } else if (map) {
+      const c = map.getCenter();
+      u.searchParams.set('at', [f(c.lat, 5), f(c.lng, 5), f(map.getZoom(), 2), f(map.getBearing(), 0), f(map.getPitch(), 0)].join(','));
+    }
+    return u.toString();
+  },
+  title() { const t = S.follow; return t ? `鐵道脈動：${trainTitle(t)}（${t.origin} → ${t.dest}）` : '鐵道脈動：全台鐵道即時動態'; },
+  async share() {
+    const url = this.url();
+    try {
+      if (navigator.share && COARSE) { await navigator.share({ title: this.title(), url }); return; }
+      await navigator.clipboard.writeText(url); this.toast('已複製連結，貼給朋友就能直接開到' + (S.follow ? '這班車' : '這個畫面'));
+    } catch (e) { if (e && e.name === 'AbortError') return; prompt('複製這個連結：', url); }
+  },
+  toast(msg) {
+    let el = $('#sharetoast'); if (!el) { el = document.createElement('div'); el.id = 'sharetoast'; el.className = 'glass'; document.body.append(el); }
+    el.textContent = msg; el.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => el.classList.remove('on'), 2600);
+  },
+  label() {
+    const tr = this.q.get('train'), ln = this.q.get('line');
+    if (tr) { const [sys, no] = tr.split('-'); return `跟著${SYSTEMS[sys] ? SYSTEMS[sys].name : ''} ${no} 次`; }
+    if (ln) { const L = LINES.find(L => L.id === ln); return L ? `跟著${L.label || L.name}（往${this.q.get('to') || ''}）` : '前往分享的畫面'; }
+    return '前往分享的畫面';
+  },
+  find() {
+    const m = curMin(), at = (this.q.get('at') || '').split(',').map(Number);
+    const tr = this.q.get('train');
+    if (tr) { const i = tr.indexOf('-'), sys = tr.slice(0, i), no = tr.slice(i + 1); return TRIPS.find(t => t.sys === sys && t.no === no && tripPos(t, m)) || null; }
+    const ln = this.q.get('line'), to = this.q.get('to');
+    if (!ln) return null;
+    let best = null, bd = Infinity;
+    const [px, py] = at.length >= 2 && isFinite(at[0]) ? proj(at[0], at[1]) : [NaN, NaN];
+    for (const t of TRIPS) {
+      if (!t.line || t.line.id !== ln || (to && t.dest !== to)) continue;
+      const p = tripPos(t, m); if (!p) continue;
+      const d = isFinite(px) ? Math.hypot(p.x - px, p.y - py) : 0;
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  },
+  async open() {
+    const v = this.q.get('v'); if (v && VIEWS.some(x => x.id === v)) setView(v);
+    // 台鐵、高鐵的真實車次要等 TDX 時刻表載入（最多等 8 秒）；推估班表裡沒有同一個車次
+    let t = this.find();
+    for (let k = 0; !t && this.q.has('train') && !TDX.ok && k < 16; k++) { await new Promise(r => setTimeout(r, 500)); t = this.find(); }
+    if (t) { follow(t); return; }
+    const at = (this.q.get('at') || '').split(',').map(Number);
+    if (at.length >= 2 && isFinite(at[0]) && isFinite(at[1]) && map) map.flyTo({ center: [at[1], at[0]], zoom: isFinite(at[2]) ? at[2] : 15.5, bearing: isFinite(at[3]) ? at[3] : map.getBearing(), pitch: isFinite(at[4]) ? at[4] : 60, duration: 2500, essential: true });
+    if (this.q.has('train') || this.q.has('line')) this.toast('這班車現在不在路上（可能已經抵達終點），先帶你到附近看看');
+  },
+};
+$('#sharebtn').addEventListener('click', () => Share.share());
+if (Share.wanted) {
+  // 從分享連結開啟：開場畫面多一顆主要按鈕，按下去直接跟拍那班車（按鈕本身也讓瀏覽器允許播放音樂）
+  const b = document.createElement('button'); b.className = 'pillbtn primary'; b.id = 'startshare'; b.textContent = Share.label(); b.disabled = true;
+  const box = $('#intro .btns'); box.prepend(b); $('#startroam').classList.remove('primary');
+  startBtns.push(b);
+  b.addEventListener('click', () => closeIntro(() => Share.open()));
+}
+
 /* ---------- 鍵盤 ---------- */
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, textarea') || !$('#intro').hidden && !$('#intro').classList.contains('out')) return;
@@ -5516,6 +5914,7 @@ function frame(now) {
     if (S.roam && S.follow && !S.flying && !tripPos(S.follow, curMin())) roamNext();
   } else if (S.follow || (S.nearby && S.nearby.length)) pushFocusFrame();
   stepCamera(now, dt);
+  if (typeof Crossings !== 'undefined') Crossings.frame(now);
   Precip.step(dt, now);
   if (S.roam && !S.flying && (now > S.roamAt || roamFlightDone())) { S.roamAt = now + ROAM_SEC * 1000; roamNext(); }
   if (now - lastUi > 500) {
@@ -5576,7 +5975,7 @@ async function boot() {
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
     const r = await fetch('data/rail.json', { signal: ctl.signal });
     clearTimeout(tm);
-    if (r.ok) applyRailData(await r.json());
+    if (r.ok) { const rd = await r.json(); applyRailData(rd); S.railData = rd; } // 平交道（crossing.js）第一格時從這裡讀
   } catch (e) { console.warn('軌道線形載入失敗，改用站間直線', e); }
   perfMark('軌道線形 rail.json');
   generateAll();
@@ -7896,7 +8295,7 @@ function hudStats() {
   let lateN = 0, liveN = 0, sum = 0, live = false;
   for (const { trip } of S.positions) {
     const g = sysGroup(trip.sys); c[g]++;
-    const key = trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : trip.line ? trip.line.name : trip.type;
+    const key = trip.sys === 'TRA' || trip.sys === 'THSR' ? trip.sys : trip.line ? trip.line.label || trip.line.name : trip.type; // 支線（蘆洲、小碧潭、林鐵沼平線…）併入主線
     const L = lines.get(key) || { name: key === 'TRA' ? '台鐵' : key === 'THSR' ? '高鐵' : key, color: key === 'TRA' ? '#9DB0C2' : trip.color, n: 0, late: 0, sys: trip.sys };
     L.n++;
     if (trip.sys === 'TRA') {
@@ -7911,7 +8310,7 @@ function hudStats() {
   return { c, total: c.tra + c.hsr + c.mrt, air, lines, live,
     ontime: liveN ? Math.round((1 - lateN / liveN) * 1000) / 10 : 100, avg: liveN ? sum / liveN : 0, lateN };
 }
-const SYS_ORDER = { TRA: 0, THSR: 1, TRTC: 2, TYMC: 3, TMRT: 4, KRTC: 5 };
+const SYS_ORDER = { TRA: 0, AFR: 0.5, THSR: 1, TRTC: 2, NTM: 2.5, TYMC: 3, TMRT: 4, KRTC: 5, KLRT: 6 };
 let hudRKey = '';
 function renderHudR() {
   const s = hudStats(), wx = lookWx(), W = WEATHER[wx] || WEATHER.clear, r = S.realWx;
@@ -8411,6 +8810,128 @@ const Cruise = (() => {
   return { init, set, next, stop, SPOTS, get on() { return C.on; }, get phase() { return C.phase; } };
 })();
 Cruise.init();
+</script>
+<script>/* ===== 平交道：道路和台鐵、林鐵平面交叉的地方 =====
+   位置來自 OpenStreetMap 的 railway=level_crossing（tools/fetch_rail.py 只留落在軌道 20 公尺內的，存在 rail.json 的 crossings）。
+   近看（縮放 15 以上）時畫出附近的平交道：兩側各一支警報柱（黃黑 X 字標誌、兩顆紅燈）和一支紅白柵欄。
+   列車接近（約 30 秒前）紅燈左右交替閃、柵欄慢慢放下，車尾通過後柵欄升起；鏡頭附近的平交道會「噹噹」響。
+   只在鏡頭附近 1.2 公里內找、最多畫 10 座，柵欄動或燈閃的時候才送新的位置給 WebGL。 */
+const Crossings = (() => {
+  const LIST = [], GRID = new Map(), CELL = 1; // 公里
+  const ST = new Map(); // 平交道 → { act, t0, arm }
+  let lastAt = 0, lastKey = '', bellAt = 0, shown = false;
+
+  // rail.json 載入後：把每座平交道投影到（平滑過的）區間線形上，記下在區間裡的位置與方向
+  function load(data) {
+    LIST.length = 0; GRID.clear(); ST.clear();
+    for (const [key, pts] of Object.entries(data.crossings || {})) {
+      const g = SEG.get(key); if (!g) continue;
+      const sys = key.slice(0, key.indexOf(':')), [a, b] = key.slice(sys.length + 1).split('|');
+      for (const [lon, lat] of pts) {
+        const [x, y] = proj(lat, lon);
+        let best = null;
+        for (let i = 0; i < g.pts.length - 1; i++) {
+          const [x1, y1] = g.pts[i], [x2, y2] = g.pts[i + 1], dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1e-12;
+          const u = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L2)), px = x1 + dx * u, py = y1 + dy * u, d = Math.hypot(x - px, y - py);
+          if (!best || d < best.d) best = { d, x: px, y: py, hd: Math.atan2(dy, dx), at: g.cum[i] + (g.cum[i + 1] - g.cum[i]) * u };
+        }
+        if (!best || best.d > 0.03) continue;
+        const c = { sys, a, b, key, x: best.x, y: best.y, hd: best.hd, at: best.at, len: g.len, ll: unproj(best.x, best.y) };
+        LIST.push(c);
+        const k = Math.floor(c.x / CELL) + ',' + Math.floor(c.y / CELL); let arr = GRID.get(k); if (!arr) GRID.set(k, arr = []); arr.push(c);
+      }
+    }
+  }
+
+  // 這列車在這座平交道的哪裡：回傳平交道在這班車路線上的公里數，不經過就回傳 null
+  function kmOn(trip, pos, c) {
+    for (let i = Math.max(0, pos.seg - 2); i <= Math.min(trip.nodes.length - 2, pos.seg + 2); i++) {
+      const p = trip.nodes[i].name, q = trip.nodes[i + 1].name;
+      if (p === c.a && q === c.b) return trip.cum[i] + c.at;
+      if (p === c.b && q === c.a) return trip.cum[i] + (c.len - c.at);
+    }
+    return null;
+  }
+  // 平交道附近有沒有列車快到或正在通過
+  function busy(c, trains) {
+    for (const { trip, pos } of trains) {
+      if (trip.sys !== c.sys || Math.abs(pos.x - c.x) > 1.2 || Math.abs(pos.y - c.y) > 1.2) continue;
+      const ck = kmOn(trip, pos, c); if (ck == null) continue;
+      const ahead = ck - pos.km, len = trainLength(trip);
+      // 台鐵約 30 秒前（0.45 公里）開始警報；林鐵車慢，0.15 公里
+      if (ahead <= (c.sys === 'AFR' ? 0.15 : 0.45) && ahead >= -(len + 0.02)) return true;
+    }
+    return false;
+  }
+
+  /* ---------- 模型（本地座標：x 沿軌道、y 往右、z 往上，公尺） ---------- */
+  function postMesh(lamp) {
+    const mb = MB(), white = mcol('#E9ECEE'), black = mcol('#24272B'), yellow = mcol('#F2C230'), red = mcol('#FF3B2F', 1), dim = mcol('#4A1612');
+    tube(mb, [0, 0, 0], [0, 0, 3.3], 0.085, 0.07, 8, white, false);
+    for (let z = 0.3; z < 1.4; z += 0.5) tube(mb, [0, 0, z], [0, 0, z + 0.25], 0.09, 0.09, 8, black, false);
+    // 柵欄機箱
+    slab(mb, 0, 0.32, 0.0, 1, 0, 0.22, 0.2, 1.15, yellow);
+    slab(mb, 0, 0.32, 1.15, 1, 0, 0.23, 0.21, 0.06, black);
+    // X 字標誌（黃底黑邊）
+    for (const s of [-1, 1]) { tube(mb, [-0.62 * s, -0.02, 3.62], [0.62 * s, -0.02, 2.98], 0.075, 0.075, 4, black, true); tube(mb, [-0.6 * s, -0.08, 3.61], [0.6 * s, -0.08, 2.99], 0.06, 0.06, 4, yellow, true); }
+    // 兩顆紅燈：黑色背板＋燈罩，亮的那顆自發光
+    slab(mb, 0, 0, 2.25, 1, 0, 0.55, 0.05, 0.52, black);
+    for (const [s, on] of [[-1, lamp === 1], [1, lamp === 2]]) ellipsoid(mb, [0.34 * s, 0, 2.51], 0.16, 0.13, 0.16, on ? red : dim, 10, 6);
+    return mbDone(mb);
+  }
+  function armMesh() {
+    const mb = MB(), red = mcol('#D8312A'), white = mcol('#F3F4F2');
+    for (let i = 0; i < 12; i++) tube(mb, [0.6 * i, 0, 0], [0.6 * (i + 1), 0, 0], 0.055, 0.05, 6, i % 2 ? white : red, i === 11);
+    return mbDone(mb);
+  }
+
+  let loaded = null;
+  function frame(now) {
+    if (S.railData && loaded !== S.railData) { loaded = S.railData; try { load(loaded); } catch (e) { console.warn('平交道資料', e); } }
+    if (!S.mapReady || !LIST.length || now - lastAt < 100) return;
+    lastAt = now;
+    const z = map.getZoom();
+    if (z < 15 || S.flying) { if (shown) { TrainGL.set('xing', []); shown = false; lastKey = ''; } return; }
+    const c0 = map.getCenter(), [cx, cy] = proj(c0.lat, c0.lng);
+    const near = [];
+    const gx = Math.floor(cx / CELL), gy = Math.floor(cy / CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of GRID.get((gx + i) + ',' + (gy + j)) || []) {
+      const d = Math.hypot(c.x - cx, c.y - cy); if (d < 1.2) near.push([d, c]);
+    }
+    near.sort((p, q) => p[0] - q[0]);
+    const pick = near.slice(0, 10), trains = (S.positions || []).filter(p => (p.trip.sys === 'TRA' || p.trip.sys === 'AFR') && Math.abs(p.pos.x - cx) < 2.5 && Math.abs(p.pos.y - cy) < 2.5);
+    const items = [], keyParts = [], blink = Math.floor(now / 500) % 2;
+    let ring = 0;
+    for (const [d, c] of pick) {
+      let st = ST.get(c); if (!st) ST.set(c, st = { act: false, t0: 0, arm: 0, at: now });
+      const act = busy(c, trains), dt = Math.min(0.5, (now - st.at) / 1000); st.at = now;
+      if (act && !st.act) st.t0 = now;
+      st.act = act;
+      // 警報響 3 秒後柵欄開始放下（約 6 秒放到底）；車過了柵欄升起（約 4 秒），燈到升起後才熄
+      const lowering = act && now - st.t0 > 3000;
+      st.arm = Math.max(0, Math.min(1, st.arm + (lowering ? dt / 6 : act ? 0 : -dt / 4)));
+      const warn = act || st.arm > 0.02;
+      if (warn) ring = Math.max(ring, 1 - d / 0.5);
+      const lamp = warn ? 1 + blink : 0, armDeg = 85 * (1 - st.arm * st.arm * (3 - 2 * st.arm));
+      keyParts.push(c.x.toFixed(4) + lamp + Math.round(armDeg));
+      // 兩側各一組：柱子在軌道外 5.5 m、路邊（沿軌道 ±4 m），柵欄橫過自己這一側的車道
+      const fx = Math.cos(c.hd), fy = Math.sin(c.hd), nx = -fy, ny = fx;
+      for (const s of [1, -1]) {
+        const px = c.x + (nx * 5.5 * s - fx * 4 * s) / 1000, py = c.y + (ny * 5.5 * s - fy * 4 * s) / 1000, ll = unproj(px, py);
+        const brgPost = c.hd + Math.PI / 2 + (s > 0 ? 0 : Math.PI), brgArm = brgPost;
+        items.push({ key: 'xpost' + lamp, make: () => postMesh(lamp), m: GL3D.model(ll, 0, brgPost) });
+        // 柵欄從機箱伸出（機箱在柱子右側 0.32 m），抬起時接近垂直
+        const ax = px + Math.cos(brgPost) * 0.32 / 1000, ay = py + Math.sin(brgPost) * 0.32 / 1000;
+        items.push({ key: 'xarm', make: armMesh, m: GL3D.model(unproj(ax, ay), 1.05, brgArm, armDeg / DEG) });
+      }
+    }
+    const key = keyParts.join('|');
+    if (key !== lastKey) { lastKey = key; TrainGL.set('xing', items); shown = items.length > 0; }
+    // 噹噹聲：鏡頭 500 公尺內有平交道在響，大約每 0.45 秒一聲，越近越大聲；畫面在背景時不響
+    if (ring > 0 && !document.hidden && now - bellAt > 450) { bellAt = now; Music.crossingBell(ring); }
+  }
+  return { load, frame, get count() { return LIST.length; }, list: LIST };
+})();
 </script>
 
 </body></html>

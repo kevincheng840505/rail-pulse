@@ -99,7 +99,10 @@ const Blend = {
 /* ---------- 列車 ---------- */
 const CAR_FIXED = { win: '#141C26', frame: '#23272C', under: '#24282E', bogie: '#1A1D21', wheel: '#3B4046', spring: '#55595F', metal: '#7A8288', grille: '#33393F',
   gang: '#2A2E33', ins: '#C46A3A', panto: '#4A5058', rubber: '#202326', chrome: '#C2C7CC' };
+// 有 Blender 模型的車型（models/tr-*.bin）；其他（例如阿里山林鐵）直接用程式產生的模型，不去下載不存在的檔案
+const BLEND_CARS = new Set(['CHUKUANG', 'E1000', 'EMU3000', 'EMU900', 'KRTC', 'LRT', 'TEMU1000', 'TEMU2000', 'THSR', 'TMRT', 'TRTC', 'TRTC_BR', 'TRTC_Y', 'TYMC', 'TYMC_X']);
 function blendCar(L, key, o) {
+  if (!BLEND_CARS.has(key)) return null;
   const det = !!o.detail, grp = 'tr-' + key + (det ? '-hi' : '-lo');
   const tail = o.back === 'nose' && o.front !== 'nose', cab = o.front === 'nose' || tail;
   const name = key + (cab ? '-cab' : '-mid') + (!cab && o.panto && det ? '-p' : '') + (det ? '-hi' : '-lo');

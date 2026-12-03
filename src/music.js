@@ -397,6 +397,44 @@ const Music = (() => {
     s.connect(lp); lp.connect(g); g.connect(ctx.destination); s.start(t); s.stop(t + len + 0.1);
   }
 
+  /* ---------- 列車音效：到站提示音、平交道鈴聲 ----------
+     和音樂、雨聲分開，有自己的開關（rp.music.sfx）。直接接到喇叭，不經過音樂的殘響與壓縮 */
+  let sfxOn = true, sfxOut = null, sfxIdle = 0;
+  try { const v = JSON.parse(localStorage.getItem('rp.music.sfx')); if (typeof v === 'boolean') sfxOn = v; } catch {}
+  function sfxReady() {
+    if (!sfxOn) return false;
+    if (!ctx) init();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (!sfxOut || sfxOut.context !== ctx) { sfxOut = ctx.createGain(); sfxOut.gain.value = 0.9; sfxOut.connect(ctx.destination); }
+    // 沒有音樂、雨聲時，音效播完一陣子就讓音訊環境休息（省電）
+    clearTimeout(sfxIdle); sfxIdle = setTimeout(() => { if (!playing && !ambWanted() && ctx.state === 'running') ctx.suspend(); }, 4000);
+    return ctx.state !== 'closed';
+  }
+  // 柔和的鐘聲：正弦波基音加一點非整數倍泛音，慢慢衰減
+  function bellTone(t, f, vol, len) {
+    for (const [k, a] of [[1, 1], [2.76, 0.18], [5.4, 0.05]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f * k;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * a, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len / k ** 0.5);
+      o.connect(g); g.connect(sfxOut); o.start(t); o.stop(t + len + 0.05);
+    }
+  }
+  // 到站提示音：三個音往上（Sol–Si–Re），輕輕的，不蓋過音樂
+  function chime() {
+    if (!sfxReady()) return;
+    const t = ctx.currentTime + 0.05;
+    [[783.99, 0], [987.77, 0.26], [1174.66, 0.52]].forEach(([f, d], i) => bellTone(t + d, f, i === 2 ? 0.07 : 0.06, 1.6));
+  }
+  // 平交道警報：電子鈴「噹」一聲（兩個不和諧的方波疊在一起，聽起來像警鈴），vol 0~1 依距離
+  function crossingBell(vol) {
+    if (!sfxReady() || !(vol > 0.01)) return;
+    const t = ctx.currentTime + 0.02, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 2400;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    for (const f of [740, 1110]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 0.35); }
+    lp.connect(g); g.connect(sfxOut);
+  }
+
   /* 離線算出一段音樂（測試與試聽用）：把整段的小節一次排好，用 OfflineAudioContext 算成音訊 */
   async function renderOffline(i, sec, from = 0) {
     const saved = { ctx, master, verb, noise, sess, idx, cut, timer, crackle };
@@ -422,6 +460,9 @@ const Music = (() => {
     // 瀏覽器要在使用者點過畫面之後才能出聲：第一次點擊時建立音訊環境，雨聲才能單獨播放
     unlock() { if (!ambOn) return; if (!ctx) init(); if (ctx.state === 'suspended' && (playing || ambWanted())) ctx.resume().catch(() => {}); applyRain(); },
     thunder,
+    chime, crossingBell,
+    get sfx() { return sfxOn; },
+    setSfx(on) { sfxOn = !!on; try { localStorage.setItem('rp.music.sfx', JSON.stringify(sfxOn)); } catch {} emit(); },
     async play(i, at = 0) {
       if (!ctx) init();
       if (ctx.state === 'suspended') await ctx.resume();
