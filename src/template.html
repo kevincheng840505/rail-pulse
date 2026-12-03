@@ -198,6 +198,29 @@ body.clean #aircap { display:none !important; }
 #mlist .m { font-size:12px; color:var(--muted); }
 #mlist .d { font-family:var(--font-mono); font-size:12px; color:var(--faint); }
 #mlist button[aria-current="true"] .t, #mlist button[aria-current="true"] .n { color:var(--accent); }
+#mtabs { display:flex; gap:6px; margin-bottom:12px; }
+#mtabs button { flex:1; }
+#music [hidden] { display:none !important; }
+#music .note a { color:var(--accent); }
+#rstate { margin:12px 0 4px; font-size:13px; color:var(--muted); display:flex; align-items:center; gap:8px; min-height:20px; }
+#rstate .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); flex:none; }
+#rstate.playing .dot { background:#ff5a5a; box-shadow:0 0 0 4px rgba(255,90,90,.18); animation:rpulse 1.6s ease-in-out infinite; }
+#rstate.loading .dot { background:var(--accent); animation:rpulse .8s ease-in-out infinite; }
+#rstate.error { color:#ffb4a8; }
+@keyframes rpulse { 50% { opacity:.35; } }
+.rvol { display:flex; align-items:center; gap:10px; font-size:12px; color:var(--muted); }
+.rvol input { flex:1; accent-color:var(--accent); }
+#rq { width:100%; box-sizing:border-box; height:36px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.06); color:var(--ink); padding:0 12px; font-size:14px; margin-bottom:6px; }
+#rlist { max-height:300px; overflow:auto; }
+#rlist button { display:grid; grid-template-columns:1fr auto; gap:2px 10px; width:100%; text-align:left; border:0; background:transparent; padding:9px 6px; border-radius:12px; border-bottom:1px solid var(--line); color:var(--ink); }
+#rlist button:hover { background:rgba(255,255,255,.06); }
+#rlist .t { font-weight:700; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#rlist .m { grid-column:1; font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#rlist .s { grid-row:1 / span 2; grid-column:2; align-self:center; font-size:11.5px; color:var(--faint); }
+#rlist button[aria-current="true"] .t { color:var(--accent); }
+#rlist button.bad { opacity:.45; }
+#rlist .empty { font-size:13px; color:var(--muted); padding:10px 4px; line-height:1.6; }
+#rlist .empty button { display:inline; width:auto; padding:0; border:0; color:var(--accent); text-decoration:underline; }
 #tdxstatus { font-size:12.5px; margin-top:8px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.06); line-height:1.6; }
 #precip { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; }
 #fogveil { position:fixed; inset:0; pointer-events:none; z-index:1; opacity:0; transition:opacity 2s ease; }
@@ -411,10 +434,12 @@ body.hud #nextdep { display:flex; }
 </section>
 
 <section id="music" class="panel" hidden aria-label="音樂">
+  <div class="tabs" id="mtabs"><button data-v="songs" aria-pressed="true">歌單</button><button data-v="radio" aria-pressed="false">台灣電台</button></div>
   <section class="np">
     <div class="np-t"><b id="mtitle"></b><span id="mmood"></span></div>
-    <input type="range" id="mseek" min="0" max="1000" value="0" aria-label="歌曲進度">
-    <div class="mtime"><span id="mcur">0:00</span><span id="mdur">0:00</span></div>
+    <div class="songonly"><input type="range" id="mseek" min="0" max="1000" value="0" aria-label="歌曲進度">
+    <div class="mtime"><span id="mcur">0:00</span><span id="mdur">0:00</span></div></div>
+    <div class="radioonly" hidden><div id="rstate"></div><label class="rvol">音量<input type="range" id="rvol" min="0" max="100" value="80" aria-label="電台音量"></label></div>
     <div class="mctl">
       <button class="ib" id="mprev" aria-label="上一首"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6v12L9 12z"/><path d="M6 6v12"/></svg></button>
       <button class="ib big" id="mplay" aria-label="播放"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>
@@ -426,10 +451,16 @@ body.hud #nextdep { display:flex; }
     <div class="row"><button id="ambbtn" aria-pressed="true">雨聲與雷聲</button><button id="sfxbtn" aria-pressed="true">到站提示・平交道</button></div>
     <div class="note">跟著天氣出聲（下雨、雷雨時），和音樂分開：音樂暫停時雨聲照樣會下。跟拍的列車快到站時響一聲提示音，鏡頭附近的平交道有車經過時會噹噹響。</div>
   </section>
-  <section>
+  <section class="songonly">
     <h4>曲目</h4>
     <div id="mlist"></div>
     <div class="note">全部由瀏覽器即時合成，沒有音檔，也沒有版權問題。</div>
+  </section>
+  <section class="radioonly" hidden>
+    <h4>電台</h4>
+    <input id="rq" type="search" placeholder="搜尋電台，例如 ICRT、警廣、飛碟" aria-label="搜尋電台" autocomplete="off">
+    <div id="rlist"></div>
+    <div class="note">各電台在網路上公開的直播，清單來自 <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">Radio Browser</a> 公開目錄，只列出目前連得上的台灣電台。電台節目有版權，直播到 YouTube 時請改用上面的歌單。</div>
   </section>
 </section>
 
@@ -508,6 +539,7 @@ body.hud #nextdep { display:flex; }
 <script>/*DATA*/</script>
 <script>/*ENGINE*/</script>
 <script>/*MUSIC*/</script>
+<script>/*RADIO*/</script>
 <script>/*MODELS*/</script>
 <script>/*BLEND*/</script>
 <script>/*SCENE*/</script>

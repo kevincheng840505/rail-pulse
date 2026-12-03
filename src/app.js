@@ -1560,9 +1560,49 @@ $('#unclean').addEventListener('click', () => toggleClean(false));
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('clean')) toggleClean(false); });
 const musicBtn = $('#musicbtn'), musicPanel = $('#music');
 function setMusic(on) {
-  if (on) Music.start().catch(() => {}); else Music.stop();
+  if (on) { Radio.stop(); Music.start().catch(() => {}); } else Music.stop();
   store.set('music', on);
 }
+/* 台灣電台：和歌單互斥（開電台就停歌單，反之亦然） */
+let mtab = store.get('mtab', 'songs') === 'radio' ? 'radio' : 'songs', rq = '';
+function playRadio(st) { if (!st) return; Music.stop(); store.set('music', false); Radio.play(st); }
+function radioStep(d) {
+  const L = (Radio.list || []).filter(x => !Radio.isBad(x.id)); if (!L.length) return;
+  const i = L.findIndex(x => Radio.current && x.id === Radio.current.id);
+  playRadio(L[((i < 0 ? 0 : i + d) % L.length + L.length) % L.length]);
+}
+function renderRadio() {
+  if (musicPanel.hidden || mtab !== 'radio') return;
+  const st = Radio.current || Radio.last(), s = Radio.state, box = $('#rstate');
+  $('#mtitle').textContent = st ? st.name : '台灣電台'; $('#mmood').textContent = st ? '直播' : '';
+  box.className = s;
+  box.innerHTML = '<span class="dot"></span>' + esc(s === 'playing' ? '直播中' : s === 'loading' ? '連線中…' : s === 'error' ? Radio.error : st ? '按播放收聽' : '從下面挑一個電台');
+  const on = Radio.on, pb = $('#mplay'); pb.innerHTML = on ? PAUSE_SVG : PLAY_SVG; pb.setAttribute('aria-label', on ? '停止' : '播放');
+  const L = Radio.list, el = $('#rlist');
+  if (!L) {
+    el.innerHTML = '<div class="empty">正在載入電台清單…</div>';
+    Radio.load().catch(() => { el.innerHTML = '<div class="empty">電台目錄暫時連不上。<button id="rretry">再試一次</button></div>'; });
+    return;
+  }
+  const q = rq.trim().toLowerCase(), shown = q ? L.filter(x => (x.name + ' ' + x.tags).toLowerCase().includes(q)) : L;
+  el.innerHTML = shown.length ? shown.slice(0, 120).map(x => `<button data-id="${esc(x.id)}" aria-current="${!!(Radio.current && Radio.current.id === x.id)}" class="${Radio.isBad(x.id) ? 'bad' : ''}"><span class="t">${esc(x.name)}</span><span class="s">${Radio.isBad(x.id) ? '暫時連不上' : x.kbps ? x.kbps + 'k' : ''}</span><span class="m">${esc(x.tags || x.codec || '')}</span></button>`).join('')
+    : '<div class="empty">找不到符合的電台</div>';
+}
+Radio.onChange(() => { renderMusic(); });
+$('#mtabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]'); if (!b) return;
+  mtab = b.dataset.v; store.set('mtab', mtab); renderMusic();
+});
+$('#rlist').addEventListener('click', e => {
+  if (e.target.id === 'rretry') { Radio.load(true).catch(() => {}); return; }
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  const st = (Radio.list || []).find(x => x.id === b.dataset.id);
+  if (st && Radio.current && Radio.current.id === st.id && Radio.on) return;
+  playRadio(st);
+});
+$('#rq').addEventListener('input', e => { rq = e.target.value; renderRadio(); });
+$('#rvol').value = String(Math.round(Radio.volume * 100));
+$('#rvol').addEventListener('input', e => Radio.setVolume(e.target.value / 100));
 /* 音樂面板：曲目清單、播放／暫停、上下首、可拖曳的進度條 */
 const PLAY_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
 const PAUSE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>';
@@ -1570,17 +1610,21 @@ const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart
 let seeking = false;
 function renderMusic() {
   const T = Music.tracks[Music.index];
-  musicBtn.setAttribute('aria-pressed', String(Music.playing));
+  musicBtn.setAttribute('aria-pressed', String(Music.playing || Radio.on));
   $('#ambbtn').setAttribute('aria-pressed', String(Music.ambient));
   $('#sfxbtn').setAttribute('aria-pressed', String(Music.sfx));
   if (musicPanel.hidden) return;
+  $('#mtabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mtab)));
+  musicPanel.querySelectorAll('.songonly').forEach(x => x.hidden = mtab !== 'songs');
+  musicPanel.querySelectorAll('.radioonly').forEach(x => x.hidden = mtab !== 'radio');
+  if (mtab === 'radio') return renderRadio();
   $('#mtitle').textContent = T.title; $('#mmood').textContent = T.mood; $('#mdur').textContent = mmss(T.dur);
   const pb = $('#mplay'); pb.innerHTML = Music.playing ? PAUSE_SVG : PLAY_SVG; pb.setAttribute('aria-label', Music.playing ? '暫停' : '播放');
   $('#mlist').innerHTML = Music.tracks.map((t, i) => `<button data-i="${i}" aria-current="${i === Music.index}"><span class="n">${i === Music.index && Music.playing ? '♪' : i + 1}</span><span class="t">${esc(t.title)}</span><span class="m">${esc(t.mood)}</span><span class="d">${mmss(t.dur)}</span></button>`).join('');
   renderMusicPos();
 }
 function renderMusicPos() {
-  if (musicPanel.hidden || seeking) return;
+  if (musicPanel.hidden || seeking || mtab !== 'songs') return;
   const T = Music.tracks[Music.index], pos = Music.position();
   $('#mseek').value = String(Math.round(pos / T.dur * 1000)); $('#mcur').textContent = mmss(pos);
 }
@@ -1594,14 +1638,17 @@ musicBtn.addEventListener('click', () => {
   musicPanel.hidden = !musicPanel.hidden;
   if (!musicPanel.hidden) { settings.hidden = true; sky.hidden = true; closePicker(); renderMusic(); }
 });
-$('#mplay').addEventListener('click', () => setMusic(!Music.playing));
-$('#mprev').addEventListener('click', () => { Music.prev(); store.set('music', true); });
-$('#mnext').addEventListener('click', () => { Music.next(); store.set('music', true); });
+$('#mplay').addEventListener('click', () => {
+  if (mtab === 'radio') { if (Radio.on) Radio.stop(); else { const st = Radio.current || Radio.last(); if (st) playRadio(st); else radioStep(0); } return; }
+  setMusic(!Music.playing);
+});
+$('#mprev').addEventListener('click', () => { if (mtab === 'radio') return radioStep(-1); Radio.stop(); Music.prev(); store.set('music', true); });
+$('#mnext').addEventListener('click', () => { if (mtab === 'radio') return radioStep(1); Radio.stop(); Music.next(); store.set('music', true); });
 $('#mlist').addEventListener('click', e => {
   const b = e.target.closest('button[data-i]'); if (!b) return;
   const i = +b.dataset.i;
   if (i === Music.index && Music.playing) return;
-  Music.play(i, i === Music.index ? Music.position() : 0); store.set('music', true);
+  Radio.stop(); Music.play(i, i === Music.index ? Music.position() : 0); store.set('music', true);
 });
 const mseek = $('#mseek');
 mseek.addEventListener('input', () => { seeking = true; $('#mcur').textContent = mmss(mseek.value / 1000 * Music.tracks[Music.index].dur); });
@@ -1831,7 +1878,7 @@ if (Share.wanted) {
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, textarea') || !$('#intro').hidden && !$('#intro').classList.contains('out')) return;
   if (e.key === 'r' || e.key === 'R') setRoam(!S.roam);
-  else if (e.key === 'm' || e.key === 'M') setMusic(!Music.playing);
+  else if (e.key === 'm' || e.key === 'M') { if (Radio.on) Radio.stop(); else setMusic(!Music.playing); }
   else if ((e.key === 'v' || e.key === 'V') && S.follow) cycleView();
   else if (e.key === 'f' || e.key === 'F') toggleClean();
   else if (e.key === 'Escape' && document.body.classList.contains('clean')) toggleClean(false);
